@@ -35,7 +35,9 @@
         "buy_now": "Mua nó ngay bây giờ",
         "unlist_now": "Hủy niêm yết ngay bây giờ",
         "conn_error": "Không thể kết nối với máy chủ. Vui lòng thử lại.",
-        "invalid_name_error": "Định dạng hoặc độ dài tên không hợp lệ. Chỉ sử dụng các chữ cái, số và dấu gạch nối (không cho phép dấu gạch nối đầu, cuối hoặc liên tiếp)."
+        "invalid_name_error": "Định dạng hoặc độ dài tên không hợp lệ. Chỉ sử dụng các chữ cái, số và dấu gạch nối (không cho phép dấu gạch nối đầu, cuối hoặc liên tiếp).",
+        "invalid_search_error": "Tìm kiếm không hợp lệ. Dùng chữ cái, số và dấu gạch nối (không có dấu gạch nối ở đầu, cuối hoặc liên tiếp), có thể thêm dấu chấm và vùng, ví dụ alex.zcash.",
+        "reg_pending_msg": "còn trống, nhưng đã có người thanh toán để đăng ký và việc đăng ký đang được xử lý. Vui lòng kiểm tra lại sau."
     },
     "address": {
         "title": "Cung cấp địa chỉ đích ZCash để phân giải tên",
@@ -144,13 +146,15 @@
         "placeholder_confirm_new_pwd": "Xác nhận mật khẩu mới",
         "btn_change_pwd": "Thay đổi mật khẩu",
         "btn_change_pwd_saving": "Đang lưu...",
-        "btn_change_pwd_err_length": "Mật khẩu mới phải có ít nhất 8 ký tự",
+        "btn_change_pwd_err_length": "Mật khẩu mới phải có ít nhất {min} ký tự",
         "btn_change_pwd_err_match": "Mật khẩu mới không khớp",
         "btn_change_pwd_err_incorrect": "Mật khẩu cũ không đúng",
         "reveal_seed_title": "Tiết lộ cụm từ hạt giống",
         "reveal_seed_desc": "Xác nhận mật khẩu của bạn để hiển thị cụm từ hạt giống tài khoản 12 từ.",
         "reveal_seed_placeholder": "Mật khẩu",
         "reveal_seed_err_incorrect": "Mật khẩu không chính xác",
+        "logout_confirm_title": "Đăng xuất?",
+        "logout_confirm_msg": "Đăng xuất sẽ xóa tài khoản của bạn khỏi thiết bị này. Để dùng lại, bạn sẽ cần cụm từ hạt giống, vì vậy hãy chắc chắn rằng bạn đã ghi lại nó.",
         "reveal_seed_show_title": "Cụm từ hạt giống của bạn",
         "reveal_seed_warning": "Không bao giờ chia sẻ cụm từ hạt giống của bạn. Bất kỳ ai có quyền truy cập vào cụm từ này đều có toàn quyền kiểm soát tất cả các tên Nhận dạng ZEC của bạn.",
         "btn_done": "Xong"
@@ -181,6 +185,20 @@
         "copied": "Đã sao chép địa chỉ!",
         "active": "Đang hoạt động",
         "on_sale": "Đang giảm giá: {price} ZEC"
+    },
+    "filters": {
+        "toggle": "Bộ lọc",
+        "zone": "Vùng",
+        "status": "Trạng thái",
+        "sort": "Sắp xếp",
+        "all": "Tất cả",
+        "status_listed": "Đang bán",
+        "status_not_listed": "Đang hoạt động",
+        "sort_name_asc": "Tên A–Z",
+        "sort_name_desc": "Tên Z–A",
+        "sort_price_asc": "Giá: thấp đến cao",
+        "sort_price_desc": "Giá: cao đến thấp",
+        "reset": "Đặt lại bộ lọc"
     },
     "tabs": {
         "register": "Đăng ký",
@@ -223,10 +241,13 @@
     },
     "errors": {
         "request_failed": "Đã xảy ra lỗi khi yêu cầu dữ liệu. Vui lòng thử lại sau.",
+        "storage_blocked": "Trình duyệt của bạn đang chặn bộ nhớ của trang này, nơi ví lưu tài khoản đã mã hóa của bạn. Hãy cho phép dữ liệu trang web (cookie) cho trang này, rồi tải lại trang.",
         "not_logged_in": "Chưa đăng nhập",
         "withdraw_unexpected_err": "Rút tiền không thành công. Phản hồi không mong đợi từ máy chủ.",
         "fetch_balance_failed": "Không thể lấy số dư",
-        "sign_or_req_failed": "Chữ ký hoặc yêu cầu không thành công"
+        "sign_or_req_failed": "Chữ ký hoặc yêu cầu không thành công",
+        "clock_skew": "Đồng hồ trên thiết bị của bạn có vẻ lệch hơn một phút. Vui lòng chỉnh lại giờ cho đúng rồi thử lại.",
+        "nonce_wait": "Tên này vừa được thay đổi. Vui lòng đợi vài phút rồi thử lại."
     },
     "onboarding": {
         "title1": "Nó hoạt động như thế nào",
@@ -255,6 +276,7 @@
         "label_address": "Vui lòng nhập Địa chỉ được bảo vệ của bạn để rút tiền",
         "placeholder_address": "Địa chỉ Hợp nhất (bắt đầu bằng {prefix})",
         "error_address": "Địa chỉ Hợp nhất không hợp lệ (phải bắt đầu bằng {prefix} và chứa bộ nhận Orchard)",
+        "error_pay_address": "Đây là địa chỉ thanh toán của dịch vụ, nơi các khoản rút tiền được gửi đi. Hãy rút về một địa chỉ của riêng bạn.",
         "btn_withdraw": "Rút tiền",
         "btn_withdraw_processing": "Đang xử lý...",
         "fee_label": "Phải trả phí dịch vụ ({fee}%):",
@@ -281,6 +303,7 @@
         "no_results": "Không tìm thấy giao dịch nào phù hợp với tiêu chí.",
         "memo_title": "Bản ghi nhớ giao dịch",
         "memo_content": "Nội dung ghi nhớ",
+        "show_memo": "Xem",
         "close": "Đóng",
         "copy": "Sao chép",
         "copied": "Đã sao chép vào bảng nhớ tạm!",
@@ -306,6 +329,8 @@
         "th_memo": "Bản ghi nhớ",
         "th_date": "Ngày",
         "th_amount": "Số tiền ZEC",
-        "th_fee": "Phí %"
+        "th_fee": "Phí %",
+        "th_address": "Địa chỉ",
+        "list_price": "Rao bán với giá {price} ZEC"
     }
 }

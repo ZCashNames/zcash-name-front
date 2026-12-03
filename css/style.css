@@ -243,6 +243,91 @@ body {
 .badge-zone-private { background: rgba(236, 72, 153, 0.2); border: 1px solid rgba(236, 72, 153, 0.3); color: #fbcfe8; }
 .badge-zone-secure { background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.3); color: #bfdbfe; }
 .badge-zone-safe { background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.3); color: #a7f3d0; }
+/* A zone the registrar serves that has no colour of its own yet */
+.badge-zone-default { background: rgba(148, 163, 184, 0.2); border: 1px solid rgba(148, 163, 184, 0.3); color: #e2e8f0; }
+
+/* List filters (marketplace, my names): the toggle beside the search field, its glass panel
+   and the choice chips inside it. The chosen chip and the open toggle are marked by their
+   aria state, so what is styled is what assistive tech is told. */
+.list-filter-btn {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.list-filter-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+.list-filter-btn[aria-expanded="true"] {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.35) 0%, rgba(180, 83, 9, 0.35) 100%);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.25);
+}
+/* Shown while any filter differs from the defaults, so a filtered list is never mistaken for the whole one */
+.list-filter-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #fde68a 0%, #f59e0b 100%);
+    box-shadow: 0 0 0 2px #12100e, 0 0 8px rgba(253, 230, 138, 0.8);
+}
+.list-filter-panel {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    animation: listFilterPanelIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes listFilterPanelIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.list-filter-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(253, 230, 138, 0.65);
+}
+.list-filter-chip {
+    padding: 6px 14px;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fef3c7;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.list-filter-chip:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+.list-filter-chip:active {
+    transform: scale(0.96);
+}
+.list-filter-chip[aria-pressed="true"] {
+    color: #ffffff;
+    background: linear-gradient(135deg, #b45309 0%, #92400e 100%); /* amber-700/800: white text keeps >=4.5:1 */
+    border-color: rgba(251, 191, 36, 0.6);
+    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35);
+}
+.list-filter-btn:focus-visible,
+.list-filter-chip:focus-visible,
+.list-filter-reset:focus-visible {
+    outline: 2px solid #fbbf24;
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .list-filter-panel { animation: none; }
+    .list-filter-chip:active { transform: none; }
+}
 
 /* Onboarding slide interactive transitions */
 .onboarding-slide {

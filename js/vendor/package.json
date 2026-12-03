@@ -1,0 +1,4 @@
+{
+  "//": "For node, which runs the tests in scripts/: the esm.sh bundles here, and f4jumble.js, are ES modules. Not a vendored file.",
+  "type": "module"
+}

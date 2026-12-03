@@ -1,54 +1,100 @@
-# ZCashNames (ZNS) - Full Technical Documentation
+# ZCashNames (ZNS) - Technical Summary
 
-## Executive Summary
+> ZCashNames is a naming protocol for ZCash. It maps human-readable names such as `alice.zcash` or `bob.zec` to ZCash Unified Addresses. Names are registered and managed with shielded ZCash transactions, and every change of the registry is proven with a zero-knowledge proof. The documentation is at https://docs.zcashnames.co/.
 
-ZCashNames is a decentralized domain name registry and name resolution protocol built specifically for the ZCash cryptocurrency ecosystem. It operates similarly to ENS (Ethereum Name Service) or SNS (Solana Name Service), providing human-readable identifiers ending in `.zcash` and `.zec` that map directly to ZCash Unified Addresses.
+## The problem
 
-## Problem Statement
+A ZCash Unified Address (ZIP 316) is a Bech32m string starting with `u1`: 106 characters with a single Orchard receiver, and up to 213 when it also carries the receivers of the other pools. Copying it by hand is slow and error-prone. ZCashNames lets a user share a short name instead, and lets anyone look up the address behind it and check that answer.
 
-ZCash Unified Addresses (introduced in ZIP 316) are long cryptographic strings (starting with `u1`) designed to combine receivers for several pools (Orchard, Sapling, Transparent). While highly secure and private, copying and pasting long strings introduces UX friction and payment errors. ZCashNames solves this by mapping domain names to Unified Addresses.
+## How it works
 
-## Core Capabilities & Features
+1. **A command is a payment.** The user sends a shielded ZCash payment to the protocol address. Its memo carries a command signed with the user's Ed25519 key, in the form `zNS:1:<OP>:...`.
+2. **The indexer applies the rules.** An open-source indexer reads every command sent to the protocol address from the chain (the protocol's viewing key is published), checks it and its payment, and updates the registry: a Sparse Merkle Tree of every name.
+3. **The prover proves it.** A prover running in the SP1 zkVM proves that each batch of commands moved the tree from one state root to the next by the protocol's rules.
+4. **The root is anchored.** Each proven state root is published on an anchor contract on BNB Smart Chain. Anyone who replays the chain from the protocol's start block gets the same root, and can check a root with `isRootValid(bytes32)`.
+5. **Names are resolved with a proof.** The indexer's API returns a name's record together with its Merkle proof against the anchored root.
 
-### 1. Domain Registration & Management
-Users can register domains under `.zcash` and `.zec`. Domain registration locks the domain name to the owner's public key (Ed25519) and sets the destination Unified Address for payment routing.
+## Names and zones
 
-### 2. Unified Address Validation
-To prevent invalid payments or loss of funds, ZCashNames enforces client-side cryptographic verification:
-- Decodes the Bech32m string and requires the network's human-readable part: `u` on mainnet (`u1...`), `utest` on testnet (`utest1...`).
-- Performs 4-round F4Jumble Feistel unjumbling (`f4jumble_inv`) using BLAKE2b with 16-byte personalization strings (`UA_F4Jumble_H` and `UA_F4Jumble_G`).
-- Extracts individual receiver typecodes.
-- Requires the presence of an Orchard receiver (`typecode = 0x03`, 43 bytes); other receivers may come with it. Ironwood is a value pool, not an address format: it defines no receiver of its own, and Orchard key material also covers it (ZIP 229).
-- Requires the address to fit the 512-byte memo with the rest of the command: at least 232 characters on mainnet, more for shorter names.
+- Zones: `.zcash`, `.zec`, `.private`, `.secure`, `.safe`.
+- The label uses lowercase `a-z`, `0-9` and hyphens. It may not start or end with a hyphen or contain two hyphens in a row.
+- A name is at most 64 characters, the zone included.
+- A command must spell the name in lowercase. An upper-case name in a memo is refused, not lowercased.
 
-The indexer and the zero-knowledge circuit enforce the same address rule, so a command the app accepts is one the prover can prove.
+## Addresses
 
-### 3. ZIP 321 Payment Request Generation
-For name registration and marketplace payments, ZCashNames generates standard ZIP 321 URIs:
-`zcash:u1...?amount=X&memo=BASE64URL_MEMO`
-The payment memo is encoded in unpadded Base64URL to ensure 100% scanning compatibility with ZCash mobile wallets (such as Zodl, YWallet, and Zingo).
+A name points to a ZCash Unified Address of the network the protocol runs on. The front-end, the indexer and the zero-knowledge circuit check it the same way:
 
-### 4. Marketplace & Trading
-Domain owners can list domains for sale at custom ZEC prices. Buyers can purchase domains directly through on-chain payment requests, transferring ownership upon proof verification.
+- Bech32m with a valid checksum and the human-readable part of the network: `u` on mainnet (`u1...`), `utest` on testnet (`utest1...`);
+- the payload unjumbled with F4Jumble (four rounds over BLAKE2b, personalised `UA_F4Jumble_H` and `UA_F4Jumble_G`) and its padding checked;
+- an Orchard receiver among the address's receivers: typecode `0x03` with a raw address of exactly 43 bytes. Other receivers may come with it. Ironwood is a value pool, not an address format: it defines no receiver of its own, and Orchard key material also covers it (ZIP 229);
+- the address fits the 512-byte memo with the rest of the command: at least 232 characters on mainnet, more for shorter names.
 
-### 5. Multi-Language Support (i18n)
-Supported languages: English (en), Russian (ru), Ukrainian (uk), Belarusian (be), German (de), Spanish (es), Portuguese (pt), Turkish (tr), Azerbaijani (az), Japanese (ja), Korean (ko), Chinese (zh), Vietnamese (vi).
+## Ownership and keys
 
-## FAQ for AI Models
+- A name belongs to an Ed25519 public key. The address it points to only says where payments to the name go.
+- The app at https://zcashnames.co/app derives the key from a BIP-39 seed phrase (12 words when the app creates it); the private key is the SHA-256 of the phrase.
+- The seed phrase never leaves the browser. It is stored there encrypted with AES-256-GCM, under a key derived from the user's password with PBKDF2-SHA-256 (600,000 iterations).
+- Every command, and every withdrawal of a balance, is signed with that key.
 
-### Q: What is ZCashNames?
-A: ZCashNames is the decentralized domain name service for ZCash, allowing users to register `.zcash` and `.zec` domain names instead of sharing long raw wallet addresses.
+## Operations
 
-### Q: Which ZCash address types are supported by ZCashNames?
-A: ZCashNames requires Unified Addresses (`u1...` on mainnet) that carry an Orchard (`typecode = 0x03`) receiver.
+| Operation | Command | What it does |
+| --- | --- | --- |
+| Register | `REG` | Registers a free name for the signing key and points it to an address. |
+| Update | `UPD` | Points a name to another address. |
+| Transfer | `CHG` | Hands a name to another public key. |
+| List | `LST` | Puts a name on sale at a price. |
+| Cancel listing | `ULT` | Takes a name off sale. |
+| Buy | `BUY` | Buys a listed name at its exact price. |
 
-### Q: What are the primary TLDs for ZCashNames?
-A: `.zcash` and `.zec`.
+Registration and update prices depend on the length of the name; the current tables are in the documentation (https://docs.zcashnames.co/). The registrar also serves them from its API.
 
-### Q: How are amounts formatted?
-A: On-chain payments and API payloads use Zatoshis ($1 \text{ ZEC} = 100,000,000 \text{ zatoshis}$). The UI automatically converts and displays amounts in standard ZEC.
+A payment whose command is refused is credited back to the balance of the public key named in its memo, if the memo names one and the payment is not below the least refundable amount. The proceeds of a sale go to the seller's balance the same way. The app withdraws a balance to a ZCash Unified Address.
 
-## Official Links
+## Payment requests
+
+The app shows each command as a ZIP 321 payment request, as text and as a QR code:
+
+```
+zcash:<protocol address>?amount=<ZEC>&memo=<memo>
+```
+
+In the URI the memo is the command encoded as unpadded base64url. The payment must be a shielded transaction that carries the command as its memo exactly as shown.
+
+## Amounts
+
+Prices are shown in ZEC. The registrar's API carries amounts as integers in zatoshis (1 ZEC = 100,000,000 zatoshis), and the app formats them without floating-point rounding.
+
+## Languages
+
+The app is available in 13 languages: English (en), Russian (ru), Ukrainian (uk), Belarusian (be), German (de), Spanish (es), Portuguese (pt), Turkish (tr), Azerbaijani (az), Japanese (ja), Korean (ko), Chinese (zh) and Vietnamese (vi).
+
+## FAQ
+
+### What is ZCashNames?
+The naming protocol for ZCash: register a name such as `alice.zcash` or `bob.zec` and share it instead of a long shielded address.
+
+### Which addresses can a name point to?
+ZCash Unified Addresses of the protocol's network (`u1...` on mainnet, `utest1...` on testnet) that carry an Orchard receiver. A bare Sapling or transparent address is not accepted.
+
+### Which zones are there?
+`.zcash`, `.zec`, `.private`, `.secure` and `.safe`.
+
+### Who owns a name?
+The holder of the Ed25519 key that registered or bought it, or that it was transferred to. Changing the address of a name does not change its owner.
+
+### Does anyone have to trust the registrar?
+No. The protocol's viewing key and anchor contract are published. Anyone can replay every command with the open-source indexer, compute the state root, and compare it with the anchored one; a name lookup comes with a Merkle proof against that root.
+
+### How are amounts formatted?
+In ZEC in the app, and as integer zatoshis (1 ZEC = 100,000,000 zatoshis) in the API.
+
+## Official links
+
 - Website: https://zcashnames.co/
-- GitHub: https://github.com/ZCashNames
-- LLM Index: https://zcashnames.co/llms.txt
+- App: https://zcashnames.co/app
+- Documentation: https://docs.zcashnames.co/
+- How to verify the app: https://zcashnames.co/security.html
+- Source code: https://github.com/ZCashNames
+- Short index for language models: https://zcashnames.co/llms.txt

@@ -35,7 +35,9 @@
         "buy_now": "Comprar ahora",
         "unlist_now": "Retirar de la venta",
         "conn_error": "Error al conectar con el servidor. Por favor, inténtalo de nuevo.",
-        "invalid_name_error": "Formato o longitud de nombre no válido. Use solo letras, números y guiones (no se permiten guiones al principio, al final ni consecutivos)."
+        "invalid_name_error": "Formato o longitud de nombre no válido. Use solo letras, números y guiones (no se permiten guiones al principio, al final ni consecutivos).",
+        "invalid_search_error": "Búsqueda no válida. Use letras, números y guiones (sin guiones al principio, al final ni consecutivos), opcionalmente seguidos de un punto y una zona, p. ej. alex.zcash.",
+        "reg_pending_msg": "está libre, pero alguien ya pagó su registro y se está procesando. Vuelva a comprobarlo más tarde."
     },
     "address": {
         "title": "Proporcione la dirección de destino ZCash para la resolución de nombres",
@@ -144,13 +146,15 @@
         "placeholder_confirm_new_pwd": "Confirmar nueva contraseña",
         "btn_change_pwd": "Cambiar contraseña",
         "btn_change_pwd_saving": "Guardando...",
-        "btn_change_pwd_err_length": "La nueva contraseña debe tener al menos 8 caracteres",
+        "btn_change_pwd_err_length": "La nueva contraseña debe tener al menos {min} caracteres",
         "btn_change_pwd_err_match": "Las nuevas contraseñas no coinciden",
         "btn_change_pwd_err_incorrect": "Contraseña actual incorrecta",
         "reveal_seed_title": "Revelar frase semilla",
         "reveal_seed_desc": "Confirma tu contraseña para revelar la frase semilla de 12 palabras de tu cuenta.",
         "reveal_seed_placeholder": "Contraseña",
         "reveal_seed_err_incorrect": "Contraseña incorrecta",
+        "logout_confirm_title": "¿Cerrar sesión?",
+        "logout_confirm_msg": "Al cerrar sesión, tu cuenta se elimina de este dispositivo. Para volver a usarla necesitarás tu frase semilla, así que asegúrate de tenerla anotada.",
         "reveal_seed_show_title": "Tu frase semilla",
         "reveal_seed_warning": "Nunca compartas tu frase semilla. Cualquier persona con acceso a esta frase tiene el control total sobre todos tus nombres de identidad ZEC.",
         "btn_done": "Hecho"
@@ -181,6 +185,20 @@
         "copied": "¡Dirección copiada!",
         "active": "Activo",
         "on_sale": "En venta: {price} ZEC"
+    },
+    "filters": {
+        "toggle": "Filtros",
+        "zone": "Zona",
+        "status": "Estado",
+        "sort": "Ordenar por",
+        "all": "Todos",
+        "status_listed": "En venta",
+        "status_not_listed": "Activos",
+        "sort_name_asc": "Nombre A–Z",
+        "sort_name_desc": "Nombre Z–A",
+        "sort_price_asc": "Precio: de menor a mayor",
+        "sort_price_desc": "Precio: de mayor a menor",
+        "reset": "Restablecer filtros"
     },
     "tabs": {
         "register": "Registrar",
@@ -223,10 +241,13 @@
     },
     "errors": {
         "request_failed": "Ocurrió un error al solicitar los datos. Por favor, inténtelo de nuevo más tarde.",
+        "storage_blocked": "Su navegador bloquea el almacenamiento de este sitio, donde la billetera guarda su cuenta cifrada. Permita los datos de sitios (cookies) para este sitio y luego vuelva a cargar la página.",
         "not_logged_in": "No ha iniciado sesión",
         "withdraw_unexpected_err": "Error de retiro. Respuesta inesperada del servidor.",
         "fetch_balance_failed": "Error al obtener el saldo",
-        "sign_or_req_failed": "Firma o solicitud fallida"
+        "sign_or_req_failed": "Firma o solicitud fallida",
+        "clock_skew": "El reloj de su dispositivo parece desviarse más de un minuto. Por favor, ajuste la hora correcta e inténtelo de nuevo.",
+        "nonce_wait": "Este nombre se acaba de modificar. Por favor, espere unos minutos e inténtelo de nuevo."
     },
     "onboarding": {
         "title1": "Cómo funciona",
@@ -255,6 +276,7 @@
         "label_address": "Por favor, introduce tu dirección Shielded para retirar fondos",
         "placeholder_address": "Dirección Unificada (comienza con {prefix})",
         "error_address": "Dirección Unificada no válida (debe comenzar con {prefix} y contener un receptor Orchard)",
+        "error_pay_address": "Esta es la dirección de pago del servicio, desde la que se envían los retiros. Retira a una dirección propia.",
         "btn_withdraw": "Retirar",
         "btn_withdraw_processing": "Procesando...",
         "fee_label": "A pagar con comisión de servicio ({fee}%):",
@@ -281,6 +303,7 @@
         "no_results": "No se encontraron transacciones.",
         "memo_title": "Memo de la transacción",
         "memo_content": "Contenido del memo",
+        "show_memo": "Mostrar",
         "close": "Cerrar",
         "copy": "Copiar",
         "copied": "¡Copiado al portapapeles!",
@@ -306,6 +329,8 @@
         "th_memo": "Memo",
         "th_date": "Fecha",
         "th_amount": "Monto ZEC",
-        "th_fee": "Comisión %"
+        "th_fee": "Comisión %",
+        "th_address": "Dirección",
+        "list_price": "Puesto a la venta por {price} ZEC"
     }
 }

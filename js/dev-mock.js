@@ -5,7 +5,7 @@
 // to the registrar is answered here, a request it has no answer for gets a 404 instead of
 // going out, and a label in the corner of the page says test data is on.
 
-export function installMock({ apiBase, getCachedPublicKey }) {
+export function installMock({ apiBase, getZones, getCachedPublicKey }) {
     const label = document.createElement('div');
     label.textContent = 'Test data (?mock=1): nothing is sent to the registrar';
     Object.assign(label.style, {
@@ -24,13 +24,24 @@ export function installMock({ apiBase, getCachedPublicKey }) {
         if (url.includes('/v1.0/getPaymentAddress')) {
             return new Response(JSON.stringify({
                 response: {
-                    address: "u1mockpaymentaddress",
+                    address: "u1nlded5cat3n9r4m0tpxr5a7sy3emccvaun7n4x9w848qa7ncl4eg5v2zyat4kevaa4fwfq0unwj3vnczfax3s9rutma43dckgqss8qrg",
                     network: "mainnet",
                     payment_confirmations: 5,
-                    refund_confirmations: 10
+                    refund_confirmations: 10,
+                    zones: getZones(),
+                    max_count: 100,
+                    server_time: Math.floor(Date.now() / 1000)
                 }
             }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
+
+        // The update price check serves, by label length as the mock prices table below has it,
+        // a taken name's nonce (its last command an hour ago), and a free name already paid for
+        // by someone else: one starting with "pending"
+        const mockCheckExtras = (domain, isTaken) => ({
+            update_price: (8 - Math.min(domain.indexOf('.'), 7)) * 100000000,
+            ...(isTaken ? { nonce: Math.floor(Date.now() / 1000) - 3600 } : { reg_pending: domain.startsWith('pending') })
+        });
 
         // 1. Check Domain (GET /v1.0/check/{domain})
         if (url.includes('/v1.0/check/') && (!init || init.method === 'GET')) {
@@ -45,7 +56,8 @@ export function installMock({ apiBase, getCachedPublicKey }) {
             return new Response(JSON.stringify({
                 response: {
                     exists: isTaken,
-                    price: isListed ? "25000000000" : (isTaken ? "0" : (domain.length < 9 ? "15000000000" : "1500000000"))
+                    price: isListed ? "25000000000" : (isTaken ? "0" : (domain.length < 9 ? "15000000000" : "1500000000")),
+                    ...mockCheckExtras(domain, isTaken)
                 }
             }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
@@ -84,7 +96,8 @@ export function installMock({ apiBase, getCachedPublicKey }) {
                     response: {
                         exists: isTaken,
                         price: isListed ? "25000000000" : (isTaken ? "0" : (domain.length < 9 ? "15000000000" : "1500000000")),
-                        pubkey: pubkey
+                        pubkey: pubkey,
+                        ...mockCheckExtras(domain, isTaken)
                     }
                 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             } else {
@@ -108,80 +121,104 @@ export function installMock({ apiBase, getCachedPublicKey }) {
             }
         }
 
-        // 3. Get Marketplace or My Domains (POST /v1.0/domains)
-        if (url.includes('/v1.0/domains') && init && init.method === 'POST') {
+        // 3. Get Marketplace or My Domains (POST /v1.0/domains), with the registrar's list
+        //    options: sort, order, zone, status, a search with a dot, the echo of what was
+        //    applied, every owner on the marketplace, and its `next`/`after` paging
+        if (url.includes('/v1.0/domains') && !url.includes('/v1.0/domains/') && init && init.method === 'POST') {
             const body = JSON.parse(init.body);
+            const reply = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            const isMy = body.type === 'my';
             const page = body.page || 1;
-            const search = (body.search || "").toLowerCase();
-            
-            if (body.type === 'my') {
-                const userPubKey = body.pubkey || "mockPubKeyHex";
-                let myMockList = [
-                    { domain: "test-identity.zcash", address: "u1mockaddress1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdef", price: 0, pubkey: userPubKey },
-                    { domain: "cool-zcash-alias.secure", address: "u1anothermockaddress1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz12345678", price: 0, pubkey: userPubKey },
-                    { domain: "on-sale-domain.safe", address: "ps1qxyanothermockaddress987654", price: 25000000000, tx_price: 1000000000, pubkey: userPubKey }
+            const count = body.count || 20;
+            const sort = body.sort || 'name';
+            const order = body.order || 'asc';
+            const zone = body.zone || '';
+            const status = body.status || 'all';
+            if (!['name', 'price', isMy ? 'updated' : 'listed'].includes(sort) || !['asc', 'desc'].includes(order) ||
+                (zone !== '' && !getZones().includes(zone)) ||
+                !(isMy ? ['all', 'listed', 'not_listed'] : ['all', 'listed']).includes(status)) {
+                return reply({ error: { error_message: 'One or several params provided have wrong value' } });
+            }
+            // The update price by label length, as the mock prices table below has it
+            const mockUpdPrice = (domain) => (8 - Math.min(domain.indexOf('.'), 7)) * 100000000;
+
+            let list;
+            if (isMy) {
+                list = [
+                    { domain: "test-identity.zcash", address: "u1mockaddress1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmno", price: 0, updated_ts: 1761900000 },
+                    { domain: "cool-zcash-alias.secure", address: "u1anothermockaddress1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefgh", price: 0, updated_ts: 1761800000 },
+                    { domain: "on-sale-domain.safe", address: "u1qxyanothermockaddress987654", price: 25000000000, updated_ts: 1762000000 },
+                    { domain: "alex.private", address: "u1mockprivateaddress1234567890", price: 4000000000, updated_ts: 1761700000 },
+                    { domain: "zeta.zcash", address: "u1mockzetaaddress1234567890", price: 4000000000, updated_ts: 1761600000 },
+                    { domain: "home.safe", address: "u1mockhomeaddress1234567890", price: 0, updated_ts: 1761500000 }
+                ].map(item => ({ ...item, tx_price: mockUpdPrice(item.domain) }));
+            } else {
+                const named = [
+                    { domain: "crypto.zcash", price: 15000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
+                    { domain: "wallet.private", price: 35000000000, pubkey: "3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53" },
+                    { domain: "anonymous.secure", price: 80000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
+                    { domain: "nodes.safe", price: 5000000000, pubkey: "99aa887766554433221100" },
+                    { domain: "payment.zcash", price: 12000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
+                    { domain: "privacy.private", price: 45000000000, pubkey: "2233445566778899" },
+                    { domain: "shielded.secure", price: 99000000000, pubkey: "3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53" },
+                    { domain: "backup.safe", price: 3000000000, pubkey: "8877665544332211" }
                 ];
-                if (search) {
-                    myMockList = myMockList.filter(item => item.domain.toLowerCase().includes(search));
+                const ownKey = getCachedPublicKey();
+                if (ownKey) {
+                    named.push({ domain: "my-selling-domain.zcash", price: 25000000000, pubkey: ownKey });
+                    named.push({ domain: "premium.safe", price: 150000000000, pubkey: ownKey });
                 }
-                return new Response(JSON.stringify({
-                    response: {
-                        count: myMockList.length,
-                        domains: myMockList
-                    }
-                }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-            }
-
-            let mockList = [
-                { domain: "crypto.zcash", price: 15000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
-                { domain: "wallet.private", price: 35000000000, pubkey: "3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53" },
-                { domain: "anonymous.secure", price: 80000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
-                { domain: "nodes.safe", price: 5000000000, pubkey: "99aa887766554433221100" },
-                { domain: "payment.zcash", price: 12000000000, pubkey: "eb4acf26de7fd06e68b94f4c8fa65f244f2e0dce8e438212ca70b27d216dd098" },
-                { domain: "privacy.private", price: 45000000000, pubkey: "2233445566778899" },
-                { domain: "shielded.secure", price: 99000000000, pubkey: "3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53" },
-                { domain: "backup.safe", price: 3000000000, pubkey: "8877665544332211" }
-            ];
-
-            const userPubKey = getCachedPublicKey();
-            if (userPubKey) {
-                mockList.push({
-                    domain: "my-selling-domain.zcash",
-                    price: 25000000000,
-                    tx_price: 12000000000,
-                    pubkey: userPubKey
-                });
-                mockList.push({
-                    domain: "premium.safe",
-                    price: 150000000000,
-                    tx_price: 60000000000,
-                    pubkey: userPubKey
-                });
-            }
-
-            if (search) {
-                mockList = mockList.filter(item => item.domain.toLowerCase().includes(search));
-            }
-
-            const count = search ? mockList.length : 125;
-            let results = [...mockList];
-            
-            if (!search) {
-                for (let i = mockList.length + 1; i <= 20; i++) {
-                    results.push({
-                        domain: `dummy${i + (page - 1) * 20}.zcash`,
-                        price: (10 + i) * 100000000,
+                // Filler up to 125 listings, in every zone, with prices that repeat so the
+                // name tie-break shows
+                for (let i = 1; named.length < 125; i++) {
+                    named.push({
+                        domain: `dummy${i}.${getZones()[i % getZones().length]}`,
+                        price: (10 + (i * 7) % 50) * 100000000,
                         pubkey: "dummy_pubkey_hex"
                     });
                 }
+                list = named.map((item, i) => ({ ...item, tx_price: mockUpdPrice(item.domain), listed_ts: 1762000000 - i * 3600 }));
             }
 
-            return new Response(JSON.stringify({
-                response: {
-                    count: count,
-                    domains: results.slice(0, 20)
-                }
-            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            // "alex", "alex.pi", "alex.zcash", ".zcash": the label part anywhere in the label, the
+            // zone part the start of the zone
+            const query = (body.search || '').toLowerCase();
+            const dot = query.indexOf('.');
+            const label = (dot === -1 ? query : query.substring(0, dot)).replace(/[^a-z0-9-]/g, '');
+            const zonePart = dot === -1 ? '' : query.substring(dot + 1).replace(/[^a-z]/g, '');
+            list = list.filter(item => {
+                const [itemLabel, itemZone] = item.domain.split('.');
+                return itemLabel.includes(label) && itemZone.startsWith(zonePart) &&
+                    (!zone || itemZone === zone) &&
+                    !(isMy && status === 'listed' && item.price === 0) &&
+                    !(status === 'not_listed' && item.price !== 0);
+            });
+
+            const dir = order === 'asc' ? 1 : -1;
+            const byName = (a, b) => (a.domain < b.domain ? -1 : (a.domain > b.domain ? 1 : 0));
+            const valueOf = (item) => ({ price: item.price, updated: item.updated_ts, listed: item.listed_ts }[sort]);
+            list.sort((a, b) => {
+                if (sort === 'name') return dir * byName(a, b);
+                // In a user's own list, the names not on sale come last in both price orders
+                if (isMy && sort === 'price' && (a.price === 0) !== (b.price === 0)) return a.price === 0 ? 1 : -1;
+                return (valueOf(a) - valueOf(b)) * dir || byName(a, b);
+            });
+
+            let start = (page - 1) * count;
+            if (!isMy && body.after) {
+                const cursor = JSON.parse(atob(body.after.replace(/-/g, '+').replace(/_/g, '/')));
+                start = list.findIndex(item => item.domain === cursor[cursor.length - 1]) + 1;
+            }
+            const domains = list.slice(start, start + count);
+            const out = { count: list.length, sort, order, zone, status, min_price: null, max_price: null, domains };
+            if (!isMy) {
+                const last = domains[domains.length - 1];
+                out.next = (last && start + count < list.length)
+                    ? btoa(JSON.stringify([sort, order, ...(sort === 'name' ? [] : [valueOf(last)]), last.domain]))
+                        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+                    : null;
+            }
+            return reply({ response: out });
         }
 
         // 4. Remove domain from sale (POST /v1.0/domains/remove)
@@ -204,18 +241,11 @@ export function installMock({ apiBase, getCachedPublicKey }) {
         // 6. Get Prices (POST /v1.0/prices)
         if (url.includes('/v1.0/prices') && init && init.method === 'POST') {
             const body = JSON.parse(init.body);
-            if (body.type === 'upd') {
-                return new Response(JSON.stringify({
-                    response: {
-                        "1": 700000000,
-                        "2": 600000000,
-                        "3": 500000000,
-                        "4": 400000000,
-                        "5": 300000000,
-                        "6": 200000000,
-                        "7": 100000000
-                    }
-                }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            const upd = { "1": 700000000, "2": 600000000, "3": 500000000, "4": 400000000, "5": 300000000, "6": 200000000, "7": 100000000 };
+            const reg = { "1": 70000000000, "2": 60000000000, "3": 50000000000, "4": 40000000000, "5": 30000000000, "6": 20000000000, "7": 1500000000 };
+            const table = { upd, reg, all: { reg, upd } }[body.type];
+            if (table) {
+                return new Response(JSON.stringify({ response: table }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
         }
         
@@ -248,6 +278,15 @@ export function installMock({ apiBase, getCachedPublicKey }) {
 
             if (type === 'in') {
                 const allIncomingTx = [
+                    {
+                        domain_name: "zeta.zcash",
+                        op: "LST",
+                        price: 4000000000,
+                        confirmations: 5,
+                        status: 5,
+                        tx_id: "f15b49dd7ce4830b2fbc696b3e2b0538d55ba22efd622674b0e4af74586e32b1",
+                        memo: "zNS:1:LST:zeta.zcash:4000000000:3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53:1780469310354:cfec7a589378ae4b767b962271170730d77f2fc5007e30e15d7fd90bec1f10a3dd57547d26a75c13e29b508d359bc16dde463ce8a1ec08a3ada9f4c1ad178b04"
+                    },
                     {
                         domain_name: "hotel.secure",
                         op: "REG",
@@ -344,7 +383,14 @@ export function installMock({ apiBase, getCachedPublicKey }) {
                         tx_id: "b0ba5332d8fb82d0ffb79355bd8859b724757252fc3b1831ee92f57e9be189db",
                         memo: "zNS:1:REG:extra-item-2.private:u1mocksourceaddress1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqrstuvwxyz1234567890:3757ee1a8b3f10353ca6edd47b66920392b02e323dca3f3edddb5de142079a53:1780469215786:cfec7a589378ae4b767b962271170730d77f2fc5007e30e15d7fd90bec1f10a323ddc403d84a6d1168894ea8d4f39420bba2ec70c0c2a082cf2da5f9ab892004"
                     }
-                ];
+                ].map((item, i) => ({
+                    block_id: 5200000 - i * 1440,
+                    // One payment stored before times were kept, whose time couldn't be filled in
+                    time: i === 4 ? null : 1762150000 - i * 86400,
+                    amount: item.op === 'REG' ? 1500000000 : 400000000,
+                    price: 0,
+                    ...item
+                }));
 
                 const start = (page - 1) * count;
                 const paginatedTx = allIncomingTx.slice(start, start + count);
@@ -359,21 +405,21 @@ export function installMock({ apiBase, getCachedPublicKey }) {
                 const allRefundTx = [];
                 for (let i = 1; i <= 22; i++) {
                     const status = i % 5; // every TX_REFUND_* status, 0..4
-                    let amount = "";
+                    // Zatoshi, as the registrar serves it
+                    let amount = i * 100000000;
                     if (i === 1) {
-                        amount = "013.3436";
+                        amount = 1334360000;
                     } else if (i === 2) {
-                        amount = "005.1200";
-                    } else {
-                        amount = `${i}.0000`;
+                        amount = 512000000;
                     }
 
                     allRefundTx.push({
                         date: 1717838400 - (i * 86400),
                         amount: amount,
+                        fee: 5,
+                        address: `u1mockwithdrawaladdress${i}abcdefghijklmnopqrstuvwxyz0123456789`,
                         tx_id: `e95b49dd7ce4830b2fbc696b3e2b0538d55ba22efd622674b0e4af74586e32b${i.toString(16)}`,
-                        status: status,
-                        fee: 5
+                        status: status
                     });
                 }
 

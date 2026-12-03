@@ -1,38 +1,29 @@
 # ZCashNames (ZNS)
 
-> Decentralized Domain Name Service for the ZCash Cryptocurrency Ecosystem (.zcash and .zec TLDs).
+> A naming protocol for ZCash: human-readable names such as `alice.zcash` or `bob.zec` that point to ZCash Unified Addresses, registered with one shielded ZCash transaction and proven correct with zero-knowledge proofs.
 
-ZCashNames (ZNS) allows ZCash users to map human-readable domain names (such as `alice.zcash` or `bob.zec`) to ZCash Unified Addresses, enabling simple, private, and cryptographic name resolution across ZCash wallets and decentralized applications.
+A name is registered by sending a shielded ZCash payment to the protocol address with a command in its memo. An open-source indexer reads those commands from the chain, applies the protocol's rules and keeps the registry in a Sparse Merkle Tree; a prover (SP1 zkVM) proves every batch of changes, and the resulting state root is published on an anchor contract, so anyone can resolve a name and check the answer against it.
 
-## Key Features
+## Key facts
 
-- **Human-Readable ZCash Handles**: Replace long ZCash Unified Addresses with short `.zcash` and `.zec` domain names.
-- **Orchard Receiver Required**: Validates and binds domain names to ZCash Unified Addresses (`u1...`) that carry an Orchard receiver. The Orchard key material also covers the Ironwood pool (ZIP 229), so a current wallet's address works unchanged.
-- **ZK-Prover State Roots**: Built with zero-knowledge proof verification (SP1 zkVM guest prover) to batch-validate domain ownership and state root transitions on ZCash.
-- **Decentralized Marketplace**: Buy, sell, transfer, and update domain names with native ZEC payments (denominated in zatoshis).
-- **Client-Side Privacy**: Seed phrases are stored only in the browser, encrypted with AES-GCM under a key derived from the user's password (PBKDF2-SHA256); every command is signed locally with the Ed25519 key derived from the phrase.
+- **Zones**: `.zcash`, `.zec`, `.private`, `.secure`, `.safe`.
+- **Names**: lowercase `a-z`, `0-9` and hyphens, no hyphen at the start or end of the label and no two in a row; at most 64 characters including the zone.
+- **Target addresses**: ZCash Unified Addresses (ZIP 316) of the network the protocol runs on, `u1...` on mainnet or `utest1...` on testnet, that carry an Orchard receiver (typecode `0x03`, a 43-byte raw address); other receivers may come with it. Ironwood defines no receiver of its own: the Orchard key material also covers the Ironwood pool (ZIP 229), so a current wallet's address works unchanged. The indexer and the zero-knowledge circuit enforce the same rules. The address has to fit the 512-byte memo with the rest of the command: at least 232 characters on mainnet, more for shorter names.
+- **Ownership**: a name belongs to an Ed25519 public key, not to the address it points to. The app derives that key from a BIP-39 seed phrase, which it keeps in the browser only, encrypted with AES-256-GCM under a key from the user's password (PBKDF2-SHA-256).
+- **Operations**: register, update the address, transfer to another key, list for sale, cancel a listing, buy. Each is one shielded payment whose memo carries a signed command (`zNS:1:<OP>:...`).
+- **Payment requests**: `zcash:<protocol address>?amount=<ZEC>&memo=<memo>` (ZIP 321). The memo is the command encoded as unpadded base64url.
+- **Amounts**: prices are in ZEC; the registrar's API carries amounts as integers in zatoshis (1 ZEC = 100,000,000 zatoshis).
+- **Anchor contract**: on BNB Smart Chain; check a computed state root with `isRootValid(bytes32)`.
 
-## Supported Top-Level Domains (TLDs)
+## Docs
 
-- `.zcash` (Primary ZCash Name Service TLD)
-- `.zec` (Compact ZEC currency TLD)
-- `.private`
-- `.secure`
-- `.safe`
+- [Documentation](https://docs.zcashnames.co/): protocol, prices, operations, API and proofs.
+- [Trust and privacy](https://docs.zcashnames.co/trust-and-privacy/)
+- [Full summary for language models](https://zcashnames.co/llms-full.txt)
 
-## Address Validation & Cryptography
+## Links
 
-- **Supported Address Type**: ZCash Unified Addresses for the network the registrar serves: `u1...` on mainnet, `utest1...` on testnet.
-- **Receiver Requirements**: Addresses must carry an Orchard receiver (ZIP 316 typecode `0x03`, a 43-byte raw address); other receivers may come with it. Ironwood defines no receiver of its own. Checked by decoding the address (Bech32m, 4-round F4Jumble with BLAKE2b); the indexer and the zero-knowledge circuit enforce the same rule.
-- **Length Constraint**: The address must fit the 512-byte memo with the rest of the command: at least 232 characters on mainnet, more for shorter names.
-
-## Technical Specifications
-
-- **Frontend Architecture**: Modern Vanilla JS SPA with responsive glassmorphism design, multi-language i18n support (13 languages), base64url ZIP 321 memo encoding, and responsive QR code generation.
-- **Base Currency Unit**: Zatoshis ($1 \text{ ZEC} = 10^8 \text{ zatoshis}$).
-
-## Official Links & Resources
-
-- **Website**: https://zcashnames.co/
-- **GitHub Repository**: https://github.com/ZCashNames
-- **Documentation / Rules**: https://docs.zcashnames.co/
+- [Website](https://zcashnames.co/)
+- [App](https://zcashnames.co/app)
+- [How to verify the app](https://zcashnames.co/security.html)
+- [Source code (GitHub)](https://github.com/ZCashNames)

@@ -1,18 +1,16 @@
-import { generateMnemonic, validateMnemonic } from './vendor/bip39.js';
-import { wordlist } from './vendor/wordlist.js';
-import * as ed25519 from './vendor/ed25519.js';
-import { sha512 } from './vendor/hashes.js';
-import { bech32, bech32m } from './vendor/bech32.js';
-import { decodeUnifiedAddress } from './vendor/f4jumble.js';
+// The libraries carry the version, as every asset of app.html does (scripts/set-version.mjs sets
+// both): /js/ is cached for good, so a release that changes one reaches a returning visitor with
+// the app.js that expects it, not when the cache happens to drop the old copy.
+import { generateMnemonic, validateMnemonic } from './vendor/bip39.js?v=1.0.8';
+import { wordlist } from './vendor/wordlist.js?v=1.0.8';
+import * as ed25519 from './vendor/ed25519.js?v=1.0.8';
+import { sha512 } from './vendor/hashes.js?v=1.0.8';
+import { decodeUnifiedAddress } from './vendor/f4jumble.js?v=1.0.8';
 
 // Set up the required hash function for the ed25519 library.
-// The library calls it with several arrays - sign() derives its nonce as sha512Sync(prefix,
-// message) - and noble-hashes' sha512 hashes only its first argument. Passed as it was, the
-// nonce never saw the message: every signature from one key carried the same R, and any two
-// of them (every command memo is readable with the registrar's published viewing key) give
-// away the private key. So the arrays are joined first, as noble-ed25519's README does it;
-// signatures are RFC 8032 again (section 7.1, TEST 2). Set once: the library ignores a
-// second assignment.
+// The library calls it with several arrays and every one of them must be hashed, so they are
+// joined first, as noble-ed25519's README does it (RFC 8032 signatures). Set once: the library
+// ignores a second assignment.
 ed25519.etc.sha512Sync = (...m) => sha512(ed25519.etc.concatBytes(...m));
 
 const HTML_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -44,21 +42,12 @@ function isValidEd25519PubKey(pubkey) {
 let defaultLanguageData = {};
 let currentLanguageData = {};
 
-let APP_VERSION = "1.0.7";
-
-async function initAppVersion() {
-    try {
-        const response = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (response.ok) {
-            const data = await response.json();
-            if (data && data.version) {
-                APP_VERSION = data.version;
-            }
-        }
-    } catch (e) {
-        console.warn("Could not fetch version.json at startup, using default:", e);
-    }
-}
+// The version of this code, set by scripts/set-version.mjs: the ?v= of the language files, which are
+// cached for good, and what checkForAppUpdates() holds version.json against. Not read from
+// version.json at start: that held the language files back by a round trip, and a version.json
+// newer than this code - a deploy under way - had the page take that version for its own, so it
+// never offered the reload.
+const APP_VERSION = "1.0.8";
 
 async function fetchLanguageFile(lang) {
     try {
@@ -105,7 +94,10 @@ function t(key, replacements = {}) {
     const withDefaults = { prefix: addressPrefix(), ...replacements };
 
     Object.keys(withDefaults).forEach(placeholder => {
-        result = result.replace(new RegExp(`{${placeholder}}`, 'g'), withDefaults[placeholder]);
+        // Through a function, not as a replacement string: a `$&`, `$'` or `` $` `` in the value
+        // is put in as it stands, not expanded.
+        const value = String(withDefaults[placeholder]);
+        result = result.replace(new RegExp(`{${placeholder}}`, 'g'), () => value);
     });
 
     return result;
@@ -127,7 +119,7 @@ function applyTranslations() {
         
         if (el.tagName === 'TITLE') {
             document.title = t(key);
-        } else if (key === 'hero.title_part1' || key === 'hero.title_part2' || key === 'status.next_check' || key === 'qr_modal.warning' || key === 'auth_modal.create_warning' || key.startsWith('onboarding.bullet') || key === 'onboarding.slogan') {
+        } else if (key === 'hero.title_part1' || key === 'hero.title_part2' || key === 'qr_modal.warning' || key === 'auth_modal.create_warning' || key.startsWith('onboarding.bullet') || key === 'onboarding.slogan') {
             // These contain span templates, warnings, or dynamic child elements
             el.innerHTML = t(key);
         } else if (key === 'my_names_view.on_sale') {
@@ -136,7 +128,7 @@ function applyTranslations() {
         } else if (key === 'balance_modal.fee_label') {
             el.textContent = t(key, { fee: currentRefundFeePercent });
         } else if (key === 'balance_modal.min_withdrawal') {
-            el.textContent = t(key, { amount: formatBalanceDisplay(currentMinWithdrawal) });
+            el.textContent = t(key, { amount: formatZats(currentMinWithdrawalSats) });
         } else {
             el.textContent = t(key);
         }
@@ -153,14 +145,44 @@ function applyTranslations() {
         const key = el.getAttribute('data-i18n-title');
         el.title = t(key);
     });
+
+    // 4. The payment status countdown (status.next_check), which its timer writes each second
+    // with the number in it, and no data-i18n can carry: written now too, so that a language
+    // picked reaches it at once rather than at the next tick.
+    const countdown = document.getElementById('statusCountdownText');
+    if (countdown && countdown.innerHTML !== '') {
+        countdown.innerHTML = tSafe('status.next_check', { seconds: secondsRemaining });
+    }
 }
 
-// Load and change active language
-async function setLanguage(lang) {
-    localStorage.setItem('zcash_lang', lang);
-    currentLanguageData = await fetchLanguageFile(lang);
+// Counts the languages asked for: one picked while another was still on its way wins, and the
+// earlier one, come later, is dropped.
+let languageRequest = 0;
+
+// The wallet keeps the encrypted account (and the language picked) in localStorage. With site
+// data blocked (a browser setting), every use of localStorage throws: the first one at load
+// stopped this script, and left the preloader up for good with no word why. Found once here:
+// the script then reads and writes none of it at load, and the preloader says what to do
+// (initLocalization()).
+const storageAvailable = (() => {
+    try {
+        localStorage.getItem('zcash_lang');
+        return true;
+    } catch {
+        return false;
+    }
+})();
+
+// Load and change active language. `data`: the language's strings, when the caller has them
+// already (initLocalization() fetches the first one beside English).
+async function setLanguage(lang, data) {
+    if (storageAvailable) localStorage.setItem('zcash_lang', lang);
+    const request = ++languageRequest;
+    const strings = data ?? await fetchLanguageFile(lang);
+    if (request !== languageRequest) return;
+    currentLanguageData = strings;
     applyTranslations();
-    
+
     // Set select dropdown value
     const langSelect = document.getElementById('langSelect');
     if (langSelect) langSelect.value = lang;
@@ -168,13 +190,7 @@ async function setLanguage(lang) {
 
 // Initialization of localization
 async function initLocalization() {
-    // 1. Initialize APP_VERSION from version.json
-    await initAppVersion();
-    
-    // 2. Load English as default base fallback
-    defaultLanguageData = await fetchLanguageFile('en');
-    
-    let activeLang = localStorage.getItem('zcash_lang');
+    let activeLang = storageAvailable ? localStorage.getItem('zcash_lang') : null;
     if (!activeLang) {
         // First open: detect browser language
         const supported = ['en', 'de', 'es', 'pt', 'tr', 'az', 'ru', 'be', 'uk', 'vi', 'zh', 'ko', 'ja'];
@@ -182,8 +198,16 @@ async function initLocalization() {
         const prefix = browserLang.split('-')[0];
         activeLang = supported.includes(prefix) ? prefix : 'en';
     }
-    
-    await setLanguage(activeLang);
+
+    // English, the fallback of every key, and the active language, at once: one round trip
+    // before the page is translated, where it took three one after the other (version.json,
+    // then English, then the active language).
+    const [english, active] = await Promise.all([
+        fetchLanguageFile('en'),
+        activeLang === 'en' ? null : fetchLanguageFile(activeLang),
+    ]);
+    defaultLanguageData = english;
+    await setLanguage(activeLang, active ?? english);
     
     // Event listener for language select dropdown
     const langSelect = document.getElementById('langSelect');
@@ -195,6 +219,18 @@ async function initLocalization() {
 
     // Hide and remove preloader once loaded
     const preloader = document.getElementById('appPreloader');
+    if (preloader && !storageAvailable) {
+        // It stays up, as nothing behind it works without storage, and says why in place of
+        // "Loading App", with the spinner gone.
+        preloader.querySelector('.app-spinner')?.parentElement?.remove();
+        const label = document.getElementById('appPreloaderLabel');
+        if (label) {
+            label.className = 'max-w-sm px-6 text-center text-sm font-medium leading-relaxed text-amber-200';
+            label.setAttribute('role', 'alert');
+            label.textContent = t('errors.storage_blocked');
+        }
+        return;
+    }
     if (preloader) {
         preloader.classList.add('opacity-0', 'pointer-events-none');
         setTimeout(() => {
@@ -253,11 +289,20 @@ class SecureWalletSession {
 // Initialize globally for app access
 const walletSession = new SecureWalletSession();
 
+// The shortest password a new account, an import or a password change may set. It was 8. Only
+// setting a password is held to it: unlocking, revealing the seed and the current password of a
+// change ask for whatever password encrypted the account, so one set under the old minimum
+// keeps working until its owner changes it.
+const MIN_NEW_PASSWORD_LENGTH = 12;
+
 // --- API CONFIGURATION ---
 
 // The registrar that a copy of this app run from the user's own computer talks to (see
 // isLocalCopy()). app.html's CSP connect-src must keep allowing it.
 const PRODUCTION_REGISTRAR = "https://registrar.zcashnames.co";
+// The same registrar as the onion mirror reaches it (getDynamicAPIBaseURL() derives it there).
+// app.html's CSP connect-src lists it by this address.
+const ONION_REGISTRAR = "http://registrar.zns42gxtnultmfkuxu3ypawozpn4asbkqpqzlmlrp72u3nbggvn2c2ad.onion";
 
 // True when the page does not come from a real domain: localhost, an IP address or a file
 // opened from disk. That is how someone runs the code checked out from GitHub instead of
@@ -277,8 +322,9 @@ function getDynamicAPIBaseURL() {
 
     // A local copy uses the production registrar, so it shows the same names, balance and
     // history as the website. The developer's test setup is served from zcashnames.loc and
-    // takes the derived branch below, which is why app.html's CSP also lists *.zcashnames.loc
-    // (a name that exists only on the developer's machine).
+    // takes the derived branch below; app.html's CSP does not list *.zcashnames.loc (the
+    // published page names no host that exists only on the developer's machine), so that
+    // setup's web server adds it to the copy of app.html it serves.
     if (isLocalCopy()) {
         return PRODUCTION_REGISTRAR;
     }
@@ -288,6 +334,11 @@ function getDynamicAPIBaseURL() {
     // production, so the hostname here is already canonical and needs no normalising.
     return `${protocol}//registrar.${hostname}`;
 }
+// The registrar is another origin than the page. A request to it with a body is sent as
+// text/plain, and a GET with no header of its own: the browser sends such a cross-origin
+// request at once, where one typed application/json first waits for an OPTIONS preflight - a
+// round trip more per URL, and every name searched is a new URL. The registrar reads the body
+// as JSON whatever type it carries.
 const API_BASE_URL = getDynamicAPIBaseURL();
 
 // Test data in place of the registrar, for working on the interface without a backend.
@@ -312,6 +363,7 @@ if (mockModeRequested()) {
     const { installMock } = await import('./dev-mock.js');
     installMock({
         apiBase: API_BASE_URL,
+        getZones: () => BUILTIN_ZONES,
         getCachedPublicKey: () => getCachedPublicKey(),
     });
 }
@@ -320,12 +372,12 @@ if (mockModeRequested()) {
 // settled: its NET_TX_CONFIRMATION_THRESHOLD and NET_TX_REFUND_THRESHOLD. The registrar
 // serves both from getPaymentAddress, and fetchPaymentAddress() adopts them, so the counts
 // shown follow the deployment rather than a copy that can drift from it. The values here
-// are only the fallback until that answer arrives - the registrar's production config, where
-// ZCash requires 20 and PIVX 40, so they cannot be shared between the two front-ends. Named
-// here because the count is shown in two unrelated places (the payment status poller and the
-// My Transactions table), which used to hardcode it separately.
-let PAYMENT_CONFIRMATIONS = 20;
-let REFUND_CONFIRMATIONS  = 120;
+// are only the fallback until that answer arrives - the registrar's production config, 30
+// and 90 (about 13 and 38 minutes of 25-second blocks). Named here because the count is shown
+// in two unrelated places (the payment status poller and the My Transactions table), which
+// used to hardcode it separately.
+let PAYMENT_CONFIRMATIONS = 30;
+let REFUND_CONFIRMATIONS  = 90;
 
 // Service fee, in percent, the registrar deducts from a withdrawal. Unlike the thresholds
 // above it is not mirrored here: the registrar serves its REFUND_SERVICE_FEE_PERCENT with the
@@ -335,10 +387,10 @@ let REFUND_CONFIRMATIONS  = 120;
 // server's current value. Declared up here because applyTranslations() reads it.
 const DEFAULT_REFUND_FEE_PERCENT = 5;
 let currentRefundFeePercent = DEFAULT_REFUND_FEE_PERCENT;
-// The least balance, in ZEC, the registrar accepts a withdrawal of. Served with the balance
+// The least balance, in zatoshi, the registrar accepts a withdrawal of. Served with the balance
 // for the same reason as the fee; 0 until then, or from a registrar too old to report it, which
 // leaves the decision to the registrar.
-let currentMinWithdrawal = 0;
+let currentMinWithdrawalSats = 0;
 
 // Pending action memory (to resume flow after login/unlock)
 let pendingAction = null;
@@ -362,6 +414,11 @@ const domainZoneSelect = document.getElementById('domainZone');
 const btn = document.getElementById('checkBtn');
 const btnText = document.getElementById('btnText');
 const resultMessage = document.getElementById('resultMessage');
+// Counts the name searches, and what makes the answer of one still on its way stale: an edit
+// of the name (or of its zone), a marketplace purchase filling it in, and a reset of the form.
+// An answer that comes back after any of them is dropped: it was for a name no longer in the
+// box, and offered that one's button.
+let searchGeneration = 0;
 const sliderWrapper = document.getElementById('sliderWrapper');
 const claimSliderTrack = document.getElementById('claimSliderTrack');
 
@@ -465,6 +522,8 @@ setTimeout(() => {
 // --- Reset Registration Flow ---
 function resetRegistrationFlow() {
     if (input) input.value = '';
+    // A search still in flight drops its answer (see searchGeneration).
+    searchGeneration++;
     if (resultMessage) {
         resultMessage.style.opacity = '0';
         resultMessage.innerHTML = '';
@@ -490,6 +549,8 @@ function resetRegistrationFlow() {
         clearInterval(countdownInterval);
         countdownInterval = null;
     }
+    // A poll still in flight drops its answer (see pollGeneration).
+    pollGeneration++;
     
     // Reset state & view
     currentTransactionType = "REG";
@@ -701,6 +762,27 @@ document.querySelectorAll('.copy-btn').forEach(btn => {
 // --- MEMO BUDGET & AMOUNT LIMITS ---
 
 const ZATOSHIS_PER_ZEC = 100000000;
+// A zatoshi amount as the registrar serves it, shown in ZEC without trailing zeros.
+//
+// A whole number of zatoshi (a number, a digit string or a BigInt) is written out from its digits,
+// never through a ZCash float: past ~2^51 zatoshi that is off by one in the last place. Anything
+// else is shown as it always was.
+function formatZats(zats) {
+    let n = null;
+    if (typeof zats === 'bigint') {
+        n = zats;
+    } else if (typeof zats === 'number' && Number.isSafeInteger(zats)) {
+        n = BigInt(zats);
+    } else if (typeof zats === 'string' && /^-?\d+$/.test(zats.trim())) {
+        n = BigInt(zats.trim());
+    }
+    if (n === null) {
+        return parseFloat((Number(zats) / ZATOSHIS_PER_ZEC).toFixed(8)).toString();
+    }
+    const digits = (n < 0n ? -n : n).toString().padStart(9, '0');
+    const frac = digits.slice(-8).replace(/0+$/, '');
+    return (n < 0n ? '-' : '') + digits.slice(0, -8) + (frac ? '.' + frac : '');
+}
 // ZEC max supply: any listing price above this is nonsensical, and capping here also keeps
 // the zatoshi conversion (21e6 * 1e8 = 2.1e15) well inside Number.MAX_SAFE_INTEGER, so no
 // price can reach a signed memo as an imprecise or exponential-notation value.
@@ -715,7 +797,7 @@ const ED25519_SIG_HEX_LEN = 128;    // 64 bytes, hex encoded
 // The address is the flexible component here: a shorter domain buys a longer address.
 // Layout: {MARKER}:1:{TYPE}:{domain}:{addr}:{pubkey}:{nonce}:{sig}
 function maxAddressLengthFor(domain, type = 'REG') {
-    const nonceLen = String(Math.floor(Date.now() / 1000)).length;
+    const nonceLen = String(nowSeconds()).length;
     const overhead =
         `${protocolMarker()}:1:${type}:`.length +
         (domain || '').length + 1 +   // domain + separator
@@ -755,19 +837,82 @@ function protocolMarker() {
 }
 
 // Prefix users should see in guidance strings, e.g. "u1" / "utest1".
-function addressPrefix() {
-    return (ZCASH_ADDRESS_HRP[zcashNetwork] ?? ZCASH_ADDRESS_HRP.mainnet) + '1';
+function addressPrefix(network = zcashNetwork) {
+    return (ZCASH_ADDRESS_HRP[network] ?? ZCASH_ADDRESS_HRP.mainnet) + '1';
+}
+
+// The registrar's clock minus this device's, in seconds, from the server_time that
+// fetchPaymentAddress() receives. Nonces are taken on the registrar's clock, so a device whose own
+// clock is off still signs requests the registrar takes (within a minute of its clock) and
+// commands the indexer takes. 0 until the registrar answered, or when it sends no time.
+let serverClockOffsetSec = 0;
+
+// Date.now() less performance.now() when that offset was measured. performance.now() does not
+// follow the device clock, so this moves when the device clock is set - a clock found behind and
+// corrected while the page is open, which left the offset to it in place and every nonce that far
+// ahead - or when the device slept, where performance.now() stands still in some browsers. null
+// until a server_time was measured.
+let clockMarkMs = null;
+// How far it may move before the offset is measured again: the two clocks drift apart by far less
+// while a page is open.
+const CLOCK_MOVE_MS = 2000;
+
+// Whether the device clock moved since serverClockOffsetSec was measured (see clockMarkMs).
+function deviceClockMoved() {
+    return clockMarkMs !== null && Math.abs(Date.now() - performance.now() - clockMarkMs) > CLOCK_MOVE_MS;
+}
+
+// Unix seconds on the registrar's clock, as near as this page can tell.
+function nowSeconds() {
+    return Math.floor(Date.now() / 1000 + serverClockOffsetSec);
+}
+
+// How far a command's nonce may run ahead of its block's time: the indexer's
+// Protocol::NONCE_FUTURE_TOLERANCE.
+const NONCE_FUTURE_TOLERANCE_SEC = 300;
+const NONCE_WAIT_ERROR = 'Nonce wait';
+
+// An error the registrar answered with (its error_message): the one kind of error a list shows under
+// its search box. Anything else - no answer, one that is not JSON, a fault of this page - is shown
+// as the list's own failure, not as its raw text.
+class RegistrarError extends Error {}
+
+// The greatest nonce this page signed a command with, per name, so that a second command on a
+// name in the same second, or before the first one is indexed, still carries a greater one.
+const lastSignedNonce = new Map();
+
+// The nonce for a command on `fullDomain`: the time, but greater than the name's stored nonce
+// (check's `nonce`: a device clock behind, or a listing signed a few minutes ahead) and than the
+// last one this page signed for the name. A command whose nonce is not greater is refused after
+// it was paid for, and refunded. Throws NONCE_WAIT_ERROR when even that one runs further ahead
+// of the time than the indexer takes, and on any failure of the request.
+async function commandNonce(fullDomain) {
+    const response = await fetch(`${API_BASE_URL}/v1.0/check/${fullDomain}`, { method: 'GET', cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || data?.error || typeof data?.response !== 'object' || data.response === null) {
+        throw new Error("Failed to read the name's nonce");
+    }
+    // A registrar too old to send it leaves the time and this page's own nonces to go by.
+    const stored = Number.isInteger(data.response.nonce) && data.response.nonce > 0 ? data.response.nonce : 0;
+    const now = nowSeconds();
+    const nonce = Math.max(now, stored + 1, (lastSignedNonce.get(fullDomain) ?? 0) + 1);
+    if (nonce > now + NONCE_FUTURE_TOLERANCE_SEC) {
+        throw new Error(NONCE_WAIT_ERROR);
+    }
+    return nonce;
 }
 
 // Pass maxLength = null to skip the length check (used for balance withdrawals, which do not
-// embed the address in a memo and so are not bound by the memo budget).
-function isValidOrchardAddress(addr, maxLength) {
+// embed the address in a memo and so are not bound by the memo budget). `network` is the page's
+// own unless given: fetchPaymentAddress() checks the registrar's address against the network it
+// reports before adopting that network.
+function isValidOrchardAddress(addr, maxLength, network = zcashNetwork) {
     if (!addr || typeof addr !== 'string') return false;
     const cleanAddr = addr.trim();
     if (maxLength !== null && cleanAddr.length > maxLength) return false;
     // Network-aware: a mainnet build must refuse `utest1…` and vice versa, matching the
     // circuit. Hardcoding 'u1' here rejected every valid address on a testnet deployment.
-    if (!cleanAddr.startsWith(addressPrefix())) return false;
+    if (!cleanAddr.startsWith(addressPrefix(network))) return false;
 
     const receivers = decodeUnifiedAddress(cleanAddr);
     if (!receivers) return false;
@@ -906,8 +1051,20 @@ btnNextToPayment.addEventListener('click', () => {
     const proceedToPayment = async () => {
         const fullDomain = currentRegistrationDomain;
         const pubKey = walletSession.getPublicKey();
-        const nonce = Math.floor(Date.now() / 1000);
         const type = currentTransactionType || "REG";
+
+        // The registrar's answer first: it sets the network, and with it the memo's marker (signed
+        // before it, a testnet command would carry the mainnet one and could not even be refunded),
+        // and the clock the nonce is taken on.
+        let nonce;
+        try {
+            await fillPaymentAddress();
+            nonce = await commandNonce(fullDomain);
+        } catch (err) {
+            console.error("Cannot prepare the command:", err);
+            showErrorAlert(err.message === NONCE_WAIT_ERROR ? t('errors.nonce_wait') : t('errors.request_failed'));
+            return;
+        }
         
         let baseMemo = '';
         if (type === 'REG' || type === 'BUY' || type === 'UPD') {
@@ -944,6 +1101,7 @@ btnNextToPayment.addEventListener('click', () => {
             const sigHex = await walletSession.sign(baseMemo);
             const fullMemo = `${baseMemo}:${sigHex}`;
             payMemoInput.value = fullMemo;
+            lastSignedNonce.set(fullDomain, nonce);
 
             document.getElementById('payAmount').value = currentRegistrationPrice;
             
@@ -1066,6 +1224,10 @@ let countdownInterval;
 let currentTxId = null;
 let secondsRemaining = 30;
 let isPolling = false;
+// Counts the payments watched on this page: each "I paid" click and each reset of the flow moves
+// it on. A poll still in flight from an earlier payment then drops its answer, so it can neither
+// take that payment's transaction for the new one nor hold off the new one's first check.
+let pollGeneration = 0;
 
 function updateStatusUI(heading, description, showSpinner = true, type = 'normal') {
     statusHeading.textContent = heading;
@@ -1101,6 +1263,7 @@ function formatTime(totalSeconds) {
 async function pollTransactionStatus() {
     if (isPolling) return; // avoid overlapping with a still in-flight poll (immediate re-check vs. the 30s interval)
     isPolling = true;
+    const generation = pollGeneration;
     secondsRemaining = 30;
     statusCountdownText.innerHTML = tSafe('status.next_check', { seconds: secondsRemaining });
 
@@ -1120,6 +1283,9 @@ async function pollTransactionStatus() {
         });
         
         const data = await response.json();
+
+        // Asked for an earlier payment: the answer is not this one's.
+        if (generation !== pollGeneration) return;
 
         if (!data.response || Object.keys(data.response).length === 0) return;
 
@@ -1189,7 +1355,8 @@ async function pollTransactionStatus() {
     } catch (err) {
         console.error("Polling error:", err);
     } finally {
-        isPolling = false;
+        // An earlier payment's poll ending leaves the flag to the poll of the one watched now.
+        if (generation === pollGeneration) isPolling = false;
     }
 }
 
@@ -1199,6 +1366,8 @@ iPaidBtn.addEventListener('click', () => {
     if (pollInterval) clearInterval(pollInterval);
     if (countdownInterval) clearInterval(countdownInterval);
 
+    pollGeneration++;
+    isPolling = false;
     currentTxId = null;
     updateStatusUI(t('status.scanning_title'), t('status.scanning_desc'));
     
@@ -1223,10 +1392,19 @@ iPaidBtn.addEventListener('click', () => {
 // Name Availability Search Logic
 form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    
+
     const name = input.value.trim().toLowerCase();
     const zone = domainZoneSelect.value;
     const fullDomain = name + zone;
+    const generation = ++searchGeneration;
+    // Whether the name was edited, or the form reset, while it was asked about (see
+    // searchGeneration). The answer is then dropped, and with it what the area still holds from
+    // before the search, hidden since it was sent: its buttons would still take clicks.
+    const stale = () => {
+        if (generation === searchGeneration) return false;
+        if (resultMessage.style.opacity === '0') resultMessage.innerHTML = '';
+        return true;
+    };
 
     if (!name) return;
 
@@ -1255,32 +1433,30 @@ form.addEventListener('submit', async (e) => {
         if (localStorage.getItem('zcash_encrypted_account')) {
             response = await fetch(`${API_BASE_URL}/v1.0/check/${fullDomain}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'text/plain' },
                 body: JSON.stringify({ with_pubkey: true })
             });
         } else {
             response = await fetch(`${API_BASE_URL}/v1.0/check/${fullDomain}`, {
                 method: 'GET',
-                headers: { 'Content-Type': 'application/json' }
             });
         }
         const data = await response.json();
+
+        if (stale()) return;
 
         resultMessage.style.opacity = '1';
 
         // Standard API Error Handling
         if (data.error) {
-            const errMsg = (typeof data.error === 'object' && data.error.error_message) ? data.error.error_message : data.error;
-            showErrorAlert(errMsg);
+            showErrorAlert(apiErrorText(data.error, t('errors.request_failed')));
             resultMessage.style.opacity = '0';
             return;
         }
         
         if (data.response && data.response.exists === true) {
             if (data.response.price && data.response.price !== "0" && data.response.price !== 0) {
-                const priceZat = parseFloat(data.response.price);
-                const priceZec = priceZat / 100000000;
-                const priceFormatted = parseFloat(priceZec.toFixed(8)).toString();
+                const priceFormatted = formatZats(data.response.price);
                 const price = priceFormatted;
                 const responsePubkey = data.response.pubkey;
                 const myPubkey = getCachedPublicKey();
@@ -1302,8 +1478,10 @@ form.addEventListener('submit', async (e) => {
                         </div>
                     `;
 
+                    // Unlisting is an update: check serves its price with the name.
+                    const updatePriceSats = data.response.update_price;
                     document.getElementById('triggerUnlistNowBtn').addEventListener('click', () => {
-                        handleRemoveFromSale(fullDomain);
+                        handleRemoveFromSale(fullDomain, updatePriceSats);
                     });
                 } else {
                     resultMessage.innerHTML = `
@@ -1335,10 +1513,23 @@ form.addEventListener('submit', async (e) => {
                     </div>
                 `;
             }
+        } else if (data.response && data.response.exists === false && data.response.reg_pending === true) {
+            // Free, but someone has already paid to register it and the registration is on its
+            // way. Only one payment can win the name, so no pay button: a second one would only
+            // come back as a refund, less the withdrawal fee.
+            resultMessage.innerHTML = `
+                <div class="flex w-full p-3 mt-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                    <div class="text-amber-300 flex items-start gap-2 min-w-0 flex-1">
+                        <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <div class="min-w-0 break-words flex-1 leading-snug">
+                            <span class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
+                            <span class="inline-block mt-1 sm:mt-0 sm:ml-1">${t('search.reg_pending_msg')}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
         } else if (data.response && data.response.exists === false) {
-            const priceZat = parseFloat(data.response.price) || 0;
-            const priceZec = priceZat / 100000000;
-            const priceFormatted = parseFloat(priceZec.toFixed(8)).toString();
+            const priceFormatted = formatZats(data.response.price || 0);
             const price = priceFormatted;
             resultMessage.innerHTML = `
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between w-full p-3 mt-4 rounded-xl bg-green-500/10 border border-green-500/20 gap-4">
@@ -1375,6 +1566,7 @@ form.addEventListener('submit', async (e) => {
         }
     } catch (err) {
         console.error("API Check Error:", err);
+        if (stale()) return;
         btn.disabled = false;
         btnText.textContent = t('search.btn');
         resultMessage.style.opacity = '1';
@@ -1406,10 +1598,15 @@ input.addEventListener('input', () => {
         input.value = val;
     }
 
+    // A search still in flight drops its answer (see searchGeneration).
+    searchGeneration++;
+
     if (resultMessage.style.opacity !== '0') {
         resultMessage.style.opacity = '0';
+        // Emptied once faded out (hidden, its buttons still take clicks), unless an answer was
+        // shown meanwhile: a search sent within the fade, whose answer this blanked as well.
         setTimeout(() => {
-            resultMessage.innerHTML = '';
+            if (resultMessage.style.opacity === '0') resultMessage.innerHTML = '';
         }, 300);
     }
     setActiveSlide(slide1, 'translateX(0)');
@@ -1583,7 +1780,8 @@ function openDropdown() {
 }
 
 function checkAuthState() {
-    if (localStorage.getItem('zcash_encrypted_account')) {
+    // Run at load too: without storage (storageAvailable) there is no account here.
+    if (storageAvailable && localStorage.getItem('zcash_encrypted_account')) {
         authControlsGuest.classList.add('hidden');
         
         if (walletSession.isUnlocked()) {
@@ -1629,6 +1827,51 @@ menuLockBtn.addEventListener('click', () => {
     resetUIState();
     resetModalViews();
 });
+
+// --- Idle lock ---
+// An unlocked account locks itself after this long without a click, a key, a scroll or a touch:
+// the key leaves memory, as with Lock in the menu. Unlike that Lock, only the key goes. A payment
+// being watched keeps being watched, and a list or a typed name stays; the next action that
+// signs asks for the password first, as after any lock. The account dialog is closed, since it
+// may show the seed phrase or hold a half-typed password, and the history, which is fetched
+// signed page by page, gives way to the start screen.
+const IDLE_LOCK_MS = 15 * 60 * 1000;
+let lastActivityAt = Date.now();
+
+function lockIfIdle() {
+    // The wall clock rather than performance.now(), which in some browsers stands still while the
+    // computer sleeps. A clock put back - set right after the "check your clock" message, say -
+    // left the last activity in the future and the lock as late as the clock was moved: the time
+    // is counted from now then.
+    const now = Date.now();
+    if (now < lastActivityAt) lastActivityAt = now;
+    if (!walletSession.isUnlocked() || now - lastActivityAt < IDLE_LOCK_MS) return;
+    walletSession.lock();
+    checkAuthState();
+    if (currentActiveTab === 'my_transactions') {
+        switchTab('register');
+    }
+    if (!modalOverlay.classList.contains('hidden')) {
+        closeModal();
+        pendingAction = null;
+    }
+}
+
+// The check comes before the activity is counted, and in the capture phase, before any handler
+// of the page. Timers stop while a computer sleeps and are slowed in a hidden tab, so the first
+// click after a long absence may be what finds the account idle: it locks first, and the click
+// then meets a locked account, which asks for the password.
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => {
+    window.addEventListener(type, () => {
+        lockIfIdle();
+        lastActivityAt = Date.now();
+    }, { capture: true, passive: true });
+});
+// Coming back to the tab is not activity: it only gets the check done before anything is seen.
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') lockIfIdle();
+});
+setInterval(lockIfIdle, 30 * 1000);
 
 function openModal() {
     modalOverlay.classList.remove('hidden');
@@ -1687,6 +1930,9 @@ function resetModalViews() {
         }
     });
     
+    // The phrase "Create" generated: it stayed in the hidden textarea for the page's lifetime, after
+    // the account was made, after Lock, the idle lock and Log Out. Every one of those comes here.
+    regSeedPhrase.value = '';
     regPassword1.value = '';
     regPassword2.value = '';
     regConfirmSaved.checked = false;
@@ -1732,8 +1978,8 @@ function validateChangePwdForm() {
     const p2 = changePwdNew2.value;
     let isValid = true;
     
-    if (p1.length > 0 && p1.length < 8) {
-        changePwdErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length');
+    if (p1.length > 0 && p1.length < MIN_NEW_PASSWORD_LENGTH) {
+        changePwdErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length', { min: MIN_NEW_PASSWORD_LENGTH });
         changePwdErrorMsg.classList.remove('hidden');
         isValid = false;
     } else if (p1 && p2 && p1 !== p2) {
@@ -1744,7 +1990,7 @@ function validateChangePwdForm() {
         changePwdErrorMsg.classList.add('hidden');
     }
 
-    if (!oldP || !p1 || p1.length < 8 || p1 !== p2) {
+    if (!oldP || !p1 || p1.length < MIN_NEW_PASSWORD_LENGTH || p1 !== p2) {
         isValid = false;
     }
 
@@ -1766,7 +2012,12 @@ doChangePwdBtn.addEventListener('click', async () => {
         
         const seed = await decryptSeed(encryptedDataStr, changePwdOld.value);
         const newEncryptedData = await encryptSeed(seed, changePwdNew1.value);
-        newEncryptedData.pubKeyHex = walletSession.getPublicKey();
+        // The key of the seed itself, not the session's: it is the same while the wallet is
+        // unlocked, and would be null while it is locked.
+        const derived = new SecureWalletSession();
+        await derived.unlock(seed);
+        newEncryptedData.pubKeyHex = derived.getPublicKey();
+        derived.lock();
 
         localStorage.setItem('zcash_encrypted_account', JSON.stringify(newEncryptedData));
         
@@ -1814,8 +2065,15 @@ doRevealSeedAuthBtn.addEventListener('click', async () => {
         const seed = await decryptSeed(encryptedDataStr, pwd);
         
         setTimeout(() => {
+            // The dialog closed meanwhile (closed by hand, Lock, the idle lock): the phrase is not
+            // put in a view nobody is looking at, where it stayed until the dialog was next opened.
+            if (viewRevealSeedAuth.classList.contains('hidden')) {
+                doRevealSeedAuthBtn.disabled = false;
+                revealSeedAuthBtnText.textContent = t('auth_modal.btn_next');
+                return;
+            }
             revealSeedTextarea.value = seed;
-            
+
             viewRevealSeedAuth.classList.add('hidden');
             viewRevealSeedAuth.classList.remove('flex');
             viewRevealSeedShow.classList.remove('hidden');
@@ -1938,8 +2196,8 @@ function validateRegistrationForm() {
     
     let isValid = true;
     
-    if (p1.length > 0 && p1.length < 8) {
-        regErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length');
+    if (p1.length > 0 && p1.length < MIN_NEW_PASSWORD_LENGTH) {
+        regErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length', { min: MIN_NEW_PASSWORD_LENGTH });
         regErrorMsg.classList.remove('hidden');
         isValid = false;
     } else if (p1 && p2 && p1 !== p2) {
@@ -1950,7 +2208,7 @@ function validateRegistrationForm() {
         regErrorMsg.classList.add('hidden');
     }
 
-    if (!p1 || p1.length < 8 || p1 !== p2 || !isChecked) {
+    if (!p1 || p1.length < MIN_NEW_PASSWORD_LENGTH || p1 !== p2 || !isChecked) {
         isValid = false;
     }
 
@@ -1964,7 +2222,7 @@ regConfirmSaved.addEventListener('change', validateRegistrationForm);
 regPassword1.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') {
         e.preventDefault();
-        if (regPassword1.value.length >= 8) {
+        if (regPassword1.value.length >= MIN_NEW_PASSWORD_LENGTH) {
             if (!regPassword2.value || regPassword1.value !== regPassword2.value) {
                 regPassword2.focus();
             } else if (!doCreateAccountBtn.disabled) {
@@ -2010,6 +2268,14 @@ seedInputs[0].input.addEventListener('paste', (e) => {
     const words = text.trim().split(/\s+/).filter(w => w.length > 0);
     
     if (words.length > 0) {
+        // More words than any phrase has: not a phrase, or one with something else pasted along
+        // with it. Refused with the phrase error, where its first 24 words were taken as if they
+        // were the phrase. The boxes keep what they held; Next waits for them to be edited.
+        if (words.length > Math.max(...SEED_LENGTHS)) {
+            btnNextToImportPassword.disabled = true;
+            importSeedErrorMsg.classList.remove('hidden');
+            return;
+        }
         // A whole phrase decides how many boxes there are; part of one fills what is shown.
         if (SEED_LENGTHS.includes(words.length)) {
             setSeedLength(words.length);
@@ -2136,8 +2402,8 @@ function validateImportPasswordForm() {
     
     let isValid = true;
     
-    if (p1.length > 0 && p1.length < 8) {
-        importPwdErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length');
+    if (p1.length > 0 && p1.length < MIN_NEW_PASSWORD_LENGTH) {
+        importPwdErrorMsg.textContent = t('auth_modal.btn_change_pwd_err_length', { min: MIN_NEW_PASSWORD_LENGTH });
         importPwdErrorMsg.classList.remove('hidden');
         isValid = false;
     } else if (p1 && p2 && p1 !== p2) {
@@ -2148,7 +2414,7 @@ function validateImportPasswordForm() {
         importPwdErrorMsg.classList.add('hidden');
     }
 
-    if (!p1 || p1.length < 8 || p1 !== p2) {
+    if (!p1 || p1.length < MIN_NEW_PASSWORD_LENGTH || p1 !== p2) {
         isValid = false;
     }
 
@@ -2161,7 +2427,7 @@ importPassword2.addEventListener('input', validateImportPasswordForm);
 importPassword1.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') {
         e.preventDefault();
-        if (importPassword1.value.length >= 8) {
+        if (importPassword1.value.length >= MIN_NEW_PASSWORD_LENGTH) {
             if (!importPassword2.value || importPassword1.value !== importPassword2.value) {
                 importPassword2.focus();
             } else if (!doImportAccountBtn.disabled) {
@@ -2316,8 +2582,11 @@ doUnlockBtn.addEventListener('click', async () => {
         await walletSession.unlock(seed);
         
         // Cache pubKeyHex if missing
+        // ... or put right one that is not this seed's key (a corrupt or hand-edited copy): the
+        // stored key is what my names, the history and the balance are asked for, and a request
+        // signed with the real key would be refused for it.
         const encryptedData = JSON.parse(encryptedDataStr);
-        if (!encryptedData.pubKeyHex) {
+        if (encryptedData.pubKeyHex !== walletSession.getPublicKey()) {
             encryptedData.pubKeyHex = walletSession.getPublicKey();
             localStorage.setItem('zcash_encrypted_account', JSON.stringify(encryptedData));
         }
@@ -2355,6 +2624,8 @@ unlockPassword.addEventListener('keypress', (e) => {
 function resetUIState() {
     // Reset search fields and validation states
     input.value = '';
+    // A search still in flight drops its answer (see searchGeneration).
+    searchGeneration++;
     if (resultMessage) {
         resultMessage.style.opacity = '0';
         resultMessage.innerHTML = '';
@@ -2369,6 +2640,8 @@ function resetUIState() {
     // Clear status intervals
     if (pollInterval) clearInterval(pollInterval);
     if (countdownInterval) clearInterval(countdownInterval);
+    // A poll still in flight drops its answer (see pollGeneration).
+    pollGeneration++;
     
     // Reset state & view
     currentTransactionType = "REG";
@@ -2405,6 +2678,10 @@ function resetUIState() {
     if (withdrawAddressErrorMsg) {
         withdrawAddressErrorMsg.classList.add('hidden');
     }
+    const withdrawPayAddressMsg = document.getElementById('withdrawPayAddressMsg');
+    if (withdrawPayAddressMsg) {
+        withdrawPayAddressMsg.classList.add('hidden');
+    }
     const withdrawBlock = document.getElementById('withdrawBlock');
     if (withdrawBlock) {
         withdrawBlock.classList.add('opacity-40', 'pointer-events-none');
@@ -2420,12 +2697,18 @@ function resetUIState() {
     setStep('check');
 }
 
+// Log Out deletes the encrypted key from this browser, and the names and the balance belong to that
+// key: one click, the button right next to Unlock, took them for good from anyone without the seed
+// phrase written down. So it asks first.
 const logoutHandler = () => {
-    localStorage.removeItem('zcash_encrypted_account');
-    walletSession.lock();
-    checkAuthState();
-    resetUIState();
-    resetModalViews();
+    closeDropdown();
+    showConfirm(t('auth_modal.logout_confirm_title'), t('auth_modal.logout_confirm_msg'), () => {
+        localStorage.removeItem('zcash_encrypted_account');
+        walletSession.lock();
+        checkAuthState();
+        resetUIState();
+        resetModalViews();
+    }, () => {});
 };
 
 headerLogoutBtn.addEventListener('click', logoutHandler);
@@ -2469,11 +2752,37 @@ let cachedPrices = null;
 // can retry rather than replaying the rejection forever.
 let cachedPayAddress = null;
 
+// The address the production registrar must serve: the protocol's published payment address (the
+// docs' introduction; the indexer's /v1.0/info `registrar_address`). An answer with any other one
+// is refused, so a change of the registrar alone cannot point payments elsewhere, and this file -
+// the one tools/verify.py checks against a release - shows where payments go. A new address is
+// therefore a release of this file as well. Other registrars (a testnet or a test setup) serve
+// their own. The onion mirror reaches the production registrar at ONION_REGISTRAR: held the same.
+const PRODUCTION_PAYMENT_ADDRESS = 'u1nlded5cat3n9r4m0tpxr5a7sy3emccvaun7n4x9w848qa7ncl4eg5v2zyat4kevaa4fwfq0unwj3vnczfax3s9rutma43dckgqss8qrg';
+
+// The zones a name can be registered in, without the dot. The registrar serves them from
+// getPaymentAddress (see applyProtocolZones); this built-in list stands until it answers, and
+// for a registrar too old to send them.
+const BUILTIN_ZONES = ['zcash', 'zec', 'private', 'secure', 'safe'];
+let protocolZones = BUILTIN_ZONES;
+// The most items the registrar returns per list page, also from getPaymentAddress. The page
+// sizes below are well under its usual limit, so this only matters to a registrar set lower.
+let apiMaxCount = Infinity;
+
 function fetchPaymentAddress() {
+    // The device clock moved since the registrar's was read: the offset to it no longer holds, and
+    // the answer is fetched again for a new one. Every signing awaits this first, so none signs on
+    // the old offset. Until the answer is in, the device clock is taken as it is.
+    if (cachedPayAddress && deviceClockMoved()) {
+        serverClockOffsetSec = 0;
+        clockMarkMs = null;
+        cachedPayAddress = null;
+    }
     if (cachedPayAddress) return cachedPayAddress;
 
     cachedPayAddress = (async () => {
-        const response = await fetch(`${API_BASE_URL}/v1.0/getPaymentAddress`);
+        // Never from a cache: the answer carries the registrar's clock.
+        const response = await fetch(`${API_BASE_URL}/v1.0/getPaymentAddress`, { cache: 'no-store' });
         if (!response.ok) throw new Error("Failed to fetch the payment address");
 
         const data = await response.json();
@@ -2482,13 +2791,28 @@ function fetchPaymentAddress() {
 
         // Adopt the network the registrar reports, so memo markers and client-side address
         // validation are driven by the deployment rather than a hardcoded guess. An
-        // unrecognised value is ignored rather than trusted.
+        // unrecognised value is ignored rather than trusted. It is adopted only below, once
+        // the answer passed its checks: a refused answer leaves the rules the page had.
         const network = data?.response?.network;
+        let answerNetwork = zcashNetwork;
         if (network === 'mainnet' || network === 'testnet') {
-            zcashNetwork = network;
+            answerNetwork = network;
         } else if (network !== undefined) {
             console.warn(`Registrar reported an unknown network "${network}"; keeping ${zcashNetwork}`);
         }
+
+        // The address users are told to pay is held to the rules of an address they type: the
+        // network's prefix, a valid Bech32m checksum, an Orchard receiver, and nothing around it.
+        // A mangled answer - a broken proxy, a misconfigured registrar - is refused before anyone
+        // copies it, where a payment to it would be lost.
+        if (address !== address.trim() || !isValidOrchardAddress(address, null, answerNetwork)) {
+            throw new Error("Invalid payment address format");
+        }
+        if ((API_BASE_URL === PRODUCTION_REGISTRAR || API_BASE_URL === ONION_REGISTRAR)
+            && address !== PRODUCTION_PAYMENT_ADDRESS) {
+            throw new Error("The payment address is not the published one");
+        }
+        zcashNetwork = answerNetwork;
 
         // The confirmation counts the registrar actually waits for. Anything but a positive
         // integer is ignored, keeping the fallback.
@@ -2501,6 +2825,29 @@ function fetchPaymentAddress() {
             REFUND_CONFIRMATIONS = refundConfs;
         }
 
+        // The zones a name can be registered in, and the most items a list returns per
+        // page. A registrar from before they were served keeps the built-in values, and so
+        // does a malformed answer.
+        const zones = data?.response?.zones;
+        if (Array.isArray(zones) && zones.length > 0 && zones.every(z => typeof z === 'string' && /^[a-z]+$/.test(z))) {
+            applyProtocolZones(zones);
+        }
+        const maxCount = data?.response?.max_count;
+        if (Number.isInteger(maxCount) && maxCount > 0) {
+            apiMaxCount = maxCount;
+        }
+
+        // The registrar's clock, taken when the request reached it: the offset to it is off by the
+        // answer's way back and the whole second at most, so a gap of a few seconds is that noise
+        // and the device's clock stays. A registrar too old to send it leaves the offset at 0.
+        const serverTime = data?.response?.server_time;
+        if (Number.isInteger(serverTime) && serverTime > 0) {
+            const nowMs = Date.now();
+            const offset = serverTime - nowMs / 1000;
+            serverClockOffsetSec = Math.abs(offset) > 2 ? offset : 0;
+            clockMarkMs = nowMs - performance.now();
+        }
+
         return address;
     })().catch((err) => {
         cachedPayAddress = null;
@@ -2511,7 +2858,9 @@ function fetchPaymentAddress() {
 }
 
 // Every payment panel - registration, marketplace purchase, ultimatum - reuses the same
-// #payAddress field, so filling it once at startup covers all of them.
+// #payAddress field. It is filled at startup, and again by each step that leads to a payment
+// panel (fillPaymentAddress()): filled at startup only, it stayed empty after a request there
+// that failed, while the payment itself went ahead, and only the QR code showed where to pay.
 //
 // The request is issued immediately, in parallel with localization; only the failure
 // message waits on it, since t() falls back to the raw key when no language is loaded yet.
@@ -2528,6 +2877,16 @@ async function initPaymentAddress(localizationReady) {
     }
 }
 
+// The payment address (fetchPaymentAddress()), put in the #payAddress field as well. A step that
+// leads to a payment panel awaits this, not the fetch alone, so the panel shows where to pay
+// whether or not the request at startup went through.
+async function fillPaymentAddress() {
+    const address = await fetchPaymentAddress();
+    const addressField = document.getElementById('payAddress');
+    if (addressField) addressField.value = address;
+    return address;
+}
+
 // Invoked here rather than beside initLocalization() above: cachedPayAddress is a `let`,
 // so calling any earlier would read it inside its temporal dead zone and throw.
 initPaymentAddress(localizationReady);
@@ -2540,7 +2899,7 @@ async function fetchPrices() {
     try {
         const response = await fetch(`${API_BASE_URL}/v1.0/prices`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify({ type: "upd" })
         });
         if (!response.ok) throw new Error("Failed to fetch prices");
@@ -2548,8 +2907,7 @@ async function fetchPrices() {
         if (data && data.response) {
             cachedPrices = {};
             for (const key in data.response) {
-                const zatoshiVal = parseFloat(data.response[key]);
-                cachedPrices[key] = parseFloat((zatoshiVal / 100000000).toFixed(8)).toString();
+                cachedPrices[key] = formatZats(data.response[key]);
             }
             cachedPricesFetchedAt = Date.now();
             return cachedPrices;
@@ -2577,6 +2935,15 @@ function getUpdPriceForDomain(domain, prices) {
     return (prices[keyToUse.toString()] || "0").toString();
 }
 
+// What an update, transfer, listing or unlisting of `domain` costs, in ZEC. The registrar
+// serves it with each name (`tx_price` in the lists, `update_price` from check), so its own
+// label-length rule decides; the price table and the copy of that rule above are only for a
+// registrar too old to serve it.
+async function updPriceFor(domain, txPriceSats) {
+    if (Number.isInteger(txPriceSats) && txPriceSats > 0) return formatZats(txPriceSats);
+    return getUpdPriceForDomain(domain, await fetchPrices());
+}
+
 // Page sizes are shared between each list's fetch payload and its pagination maths; keeping
 // them in one place stops the two from drifting apart and mis-numbering the pages.
 const MARKETPLACE_PAGE_SIZE = 20;
@@ -2588,6 +2955,12 @@ let currentMarketpage = 1;
 let currentMarketSearch = "";
 let currentMyNamesSearch = "";
 let marketRequestId = 0; // guards against a stale/overlapping fetch overwriting a newer page's results
+// Where each marketplace page starts, by page number: the `next` the page before it returned.
+// Asking from there rather than by offset keeps the pages from shifting while listings come and
+// go, so stepping forward never shows a name twice or skips one. A page with no entry, e.g. one
+// jumped to, is asked for by number. Valid only for the search and filters it was taken under,
+// so it is cleared whenever they change.
+const marketCursors = new Map();
 
 const tabRegister = document.getElementById('tabRegister');
 const tabMarketplace = document.getElementById('tabMarketplace');
@@ -2616,7 +2989,14 @@ function switchTab(tab) {
     if (currentActiveTab === 'register' && tab !== 'register') {
         resetRegistrationFlow();
     }
-    
+
+    // A list's filters last only while its screen is shown: back on it, it starts unfiltered.
+    if (currentActiveTab === 'marketplace') {
+        marketFilterWidget.reset();
+    } else if (currentActiveTab === 'my_names') {
+        myNamesFilterWidget.reset();
+    }
+
     currentActiveTab = tab;
 
     const heroSubtitle = document.getElementById('heroSubtitle');
@@ -2710,6 +3090,7 @@ function switchTab(tab) {
         
         // Load marketplace domains
         currentMarketpage = 1;
+        marketCursors.clear();
         loadMarketplaceDomains(currentMarketpage, currentMarketSearch);
     } else if (tab === 'my_names') {
         tabRegister.className = 'flex items-center justify-center gap-2 flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-amber-200 hover:text-white hover:bg-white/5';
@@ -2847,12 +3228,24 @@ async function loadMarketplaceDomains(page, search = "") {
 
     try {
         const userPubKey = getCachedPublicKey();
+        const pageSize = Math.min(MARKETPLACE_PAGE_SIZE, apiMaxCount);
         const payload = {
             type: "marketplace",
             page: page,
-            count: MARKETPLACE_PAGE_SIZE
+            count: pageSize
         };
-        if (userPubKey) {
+        if (listOptionsSupported) {
+            // The registrar returns the owner of every listing, so the user's own ones are told
+            // apart here and the key never has to leave the device.
+            payload.sort = marketFilters.sort;
+            payload.order = marketFilters.order;
+            payload.zone = marketFilters.zone;
+            const after = marketCursors.get(page);
+            if (after) {
+                payload.after = after;
+            }
+        } else if (userPubKey) {
+            // A registrar from before the options returns owners only to a client sending its key.
             payload.pubkey = userPubKey;
         }
         if (search) {
@@ -2861,7 +3254,7 @@ async function loadMarketplaceDomains(page, search = "") {
 
         const response = await fetch(`${API_BASE_URL}/v1.0/domains`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify(payload)
         });
 
@@ -2875,10 +3268,34 @@ async function loadMarketplaceDomains(page, search = "") {
         if (requestId !== marketRequestId) return; // a newer request has since superseded this one
 
         if (data && data.error && data.error.error_message) {
-            throw new Error(data.error.error_message);
+            throw new RegistrarError(data.error.error_message);
         }
 
         if (!response.ok) throw new Error("Network response was not OK");
+
+        // A registrar that knows the options echoes the ones it applied. One from before drops
+        // them without a word, and returns owners only for a key it is sent: ask it again the
+        // old way, with the filters gone, as they would change nothing.
+        if (listOptionsSupported && data && data.response && data.response.sort === undefined) {
+            disableListOptions();
+            return loadMarketplaceDomains(page, search);
+        }
+
+        if (data && data.response) {
+            if (typeof data.response.next === 'string' && data.response.next !== '') {
+                marketCursors.set(page + 1, data.response.next);
+            } else {
+                marketCursors.delete(page + 1);
+            }
+        }
+
+        // A page past the first that came back empty: the list got shorter under the user
+        // (listings sold or withdrawn) since its page count was shown. Start over at the top.
+        if (page > 1 && data && data.response && Array.isArray(data.response.domains) && data.response.domains.length === 0) {
+            currentMarketpage = 1;
+            marketCursors.clear();
+            return loadMarketplaceDomains(currentMarketpage, search);
+        }
 
         marketLoading.classList.add('hidden');
         marketLoading.classList.remove('flex');
@@ -2886,7 +3303,7 @@ async function loadMarketplaceDomains(page, search = "") {
         if (!data.response || !data.response.domains || data.response.domains.length === 0) {
             const emptyText = marketEmpty.querySelector('p');
             const emptyBtn = document.getElementById('marketEmptyActionBtn');
-            if (search) {
+            if (search || isListFilterActive(marketFilters)) {
                 if (emptyText) {
                     emptyText.setAttribute('data-i18n', 'marketplace.no_results');
                     emptyText.textContent = t('marketplace.no_results');
@@ -2915,30 +3332,26 @@ async function loadMarketplaceDomains(page, search = "") {
         marketDomainGrid.innerHTML = '';
         domains.forEach(d => {
             const domainCard = document.createElement('div');
-            
-            let zoneClass = "badge-zone-zcash";
-            if (d.domain.endsWith('.zec')) zoneClass = "badge-zone-zec";
-            else if (d.domain.endsWith('.private')) zoneClass = "badge-zone-private";
-            else if (d.domain.endsWith('.secure')) zoneClass = "badge-zone-secure";
-            else if (d.domain.endsWith('.safe')) zoneClass = "badge-zone-safe";
-            
+
+            const zoneClass = zoneBadgeClass(d.domain);
+
             const zoneName = d.domain.substring(d.domain.lastIndexOf('.'));
             const safeDomain = escapeHtml(d.domain);
             const safeZoneName = escapeHtml(zoneName);
 
-            const priceZec = parseFloat(d.price) / 100000000;
-            const priceFormatted = parseFloat(priceZec.toFixed(8)).toString();
+            const priceFormatted = formatZats(d.price);
             const formattedPrice = priceFormatted;
 
             const isOwnDomain = userPubKey && d.pubkey && (d.pubkey.toLowerCase() === userPubKey.toLowerCase());
 
             let actionButton = '';
             if (isOwnDomain) {
-                const txPriceZec = parseFloat(d.tx_price || d.price) / 100000000;
-                const formattedTxPrice = parseFloat(txPriceZec.toFixed(8)).toString();
+                // What changing or withdrawing the listing costs, in zatoshi; empty when the
+                // registrar didn't say, which leaves it to the price table.
+                const txPriceSats = Number.isInteger(d.tx_price) ? d.tx_price : '';
                 actionButton = `
                     <div class="flex flex-col gap-2 w-full">
-                        <button class="change-price-btn w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-4 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 active:scale-95" data-domain="${safeDomain}">
+                        <button class="change-price-btn w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-4 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 active:scale-95" data-domain="${safeDomain}" data-tx-price="${txPriceSats}">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                             <span data-i18n="my_names_actions.change_price">Change Sell Price</span>
                         </button>
@@ -2987,14 +3400,14 @@ async function loadMarketplaceDomains(page, search = "") {
         marketDomainGrid.querySelectorAll('.change-price-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const domain = btn.getAttribute('data-domain');
-                handleMyNameList(domain);
+                handleMyNameList(domain, Number(btn.getAttribute('data-tx-price')));
             });
         });
 
         marketDomainGrid.querySelectorAll('.remove-sale-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const domain = btn.getAttribute('data-domain');
-                handleRemoveFromSale(domain);
+                handleRemoveFromSale(domain, Number(btn.getAttribute('data-tx-price')));
             });
         });
 
@@ -3005,7 +3418,7 @@ async function loadMarketplaceDomains(page, search = "") {
         applyTranslations();
 
         // Render top/bottom pagination
-        renderMarketPagination(totalCount);
+        renderMarketPagination(totalCount, pageSize);
 
     } catch (err) {
         if (requestId !== marketRequestId) return; // a newer request has since superseded this one
@@ -3013,7 +3426,7 @@ async function loadMarketplaceDomains(page, search = "") {
         marketLoading.classList.add('hidden');
         marketLoading.classList.remove('flex');
 
-        if (marketSearchError && err.message && err.message !== "Network response was not OK") {
+        if (marketSearchError && err instanceof RegistrarError && err.message) {
             marketSearchError.style.opacity = '1';
             marketSearchError.innerHTML = `
                 <div class="mt-2 flex w-full">
@@ -3050,7 +3463,9 @@ function handleBuyDomain(domain, price) {
         
         input.value = namePart;
         domainZoneSelect.value = zonePart;
-        
+        // A search still in flight drops its answer (see searchGeneration).
+        searchGeneration++;
+
         setActiveSlide(slideAddress, 'translateX(-100%)');
         setStep('check');
         
@@ -3061,16 +3476,25 @@ function handleBuyDomain(domain, price) {
     }, () => {});
 }
 
-async function handleRemoveFromSale(domain) {
+async function handleRemoveFromSale(domain, txPriceSats) {
     try {
-        const prices = await fetchPrices();
-        const determinedPrice = getUpdPriceForDomain(domain, prices);
+        const determinedPrice = await updPriceFor(domain, txPriceSats);
         
         showConfirm(t('marketplace.remove_sale'), t('marketplace.remove_action_confirm'), () => {
             const proceedRemoval = async () => {
+                // As for the other commands (see proceedToPayment): the network and the clock
+                // first, and a nonce greater than the name's.
+                let nonce;
+                try {
+                    await fillPaymentAddress();
+                    nonce = await commandNonce(domain);
+                } catch (err) {
+                    console.error("Cannot prepare the removal:", err);
+                    showErrorAlert(err.message === NONCE_WAIT_ERROR ? t('errors.nonce_wait') : t('errors.request_failed'));
+                    return;
+                }
                 try {
                     const userPubKey = getCachedPublicKey();
-                    const nonce = Math.floor(Date.now() / 1000);
                     
                     // Memo format: zNS:1:ULT:{domain_name}:{pubkey}:{nonce}
                     const baseMemo = `${protocolMarker()}:1:ULT:${domain}:${userPubKey}:${nonce}`;
@@ -3081,6 +3505,7 @@ async function handleRemoveFromSale(domain) {
                     
                     // Pre-fill Payment details (Slide 3)
                     payMemoInput.value = fullMemo;
+                    lastSignedNonce.set(domain, nonce);
                     document.getElementById('payAmount').value = determinedPrice;
                     
                     // Set transaction type
@@ -3167,11 +3592,11 @@ function renderPagination({ selector, totalCount, pageSize, getPage, setPage, re
     });
 }
 
-function renderMarketPagination(totalCount) {
+function renderMarketPagination(totalCount, pageSize) {
     renderPagination({
         selector: '.market-pagination-top, .market-pagination-bottom',
         totalCount,
-        pageSize: MARKETPLACE_PAGE_SIZE,
+        pageSize,
         getPage: () => currentMarketpage,
         setPage: (page) => { currentMarketpage = page; },
         reload: () => loadMarketplaceDomains(currentMarketpage, currentMarketSearch)
@@ -3207,7 +3632,7 @@ function bindSearchWidget({ input, clearBtn, searchBtn, errorEl, onSearch }) {
             <div class="mt-2 flex w-full">
                 <span class="text-red-400 flex items-start gap-1.5 min-w-0">
                     <svg class="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span class="min-w-0 break-words">${t('search.invalid_name_error')}</span>
+                    <span class="min-w-0 break-words">${t('search.invalid_search_error')}</span>
                 </span>
             </div>
         `;
@@ -3221,9 +3646,13 @@ function bindSearchWidget({ input, clearBtn, searchBtn, errorEl, onSearch }) {
     };
 
     const trigger = () => {
-        const searchVal = input ? input.value.trim().toLowerCase() : "";
+        let searchVal = input ? input.value.trim().toLowerCase() : "";
+        // A bare dot asks for nothing: the registrar would list every name for it.
+        if (searchVal === '.') searchVal = '';
         if (searchVal) {
-            const searchRegex = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+            // A label, or part of one, and optionally a dot and the start of a zone: "alex",
+            // "alex.zc", "alex.zcash", or ".zcash" for a whole zone. A pasted full name is found.
+            const searchRegex = /^([a-z0-9]+(-[a-z0-9]+)*)?(\.[a-z]*)?$/;
             if (!searchRegex.test(searchVal) || searchVal.length > 64) {
                 showInvalidName();
                 return;
@@ -3236,10 +3665,15 @@ function bindSearchWidget({ input, clearBtn, searchBtn, errorEl, onSearch }) {
     if (input) {
         input.addEventListener('input', () => {
             // Mirror the registration field's sanitising: lowercase, allowed charset only,
-            // no doubled or leading hyphens.
+            // no doubled or leading hyphens. One dot may follow, and after it only the
+            // letters a zone is made of.
             let val = input.value.toLowerCase()
-                .replace(/[^a-z0-9-]/g, '')
-                .replace(/-{2,}/g, '-');
+                .replace(/[^a-z0-9.-]/g, '');
+            const dotIdx = val.indexOf('.');
+            if (dotIdx !== -1) {
+                val = val.substring(0, dotIdx + 1) + val.substring(dotIdx + 1).replace(/[^a-z]/g, '');
+            }
+            val = val.replace(/-{2,}/g, '-');
             if (val.startsWith('-')) val = val.substring(1);
             if (input.value !== val) input.value = val;
 
@@ -3279,6 +3713,192 @@ function bindSearchWidget({ input, clearBtn, searchBtn, errorEl, onSearch }) {
     return trigger;
 }
 
+// --- LIST FILTERS (marketplace and my names) ---
+
+// The registrar's own defaults: every name, A to Z. Each list keeps its filters apart, and
+// they go back to these whenever its screen is left.
+const LIST_FILTER_DEFAULTS = Object.freeze({ zone: '', status: 'all', sort: 'name', order: 'asc' });
+const marketFilters = { ...LIST_FILTER_DEFAULTS };
+const myNamesFilters = { ...LIST_FILTER_DEFAULTS };
+
+// Turned off for good by a registrar that answers a list without echoing the options it
+// applied: one from before them, which ignores them (see disableListOptions).
+let listOptionsSupported = true;
+
+function isListFilterActive(filters) {
+    return Object.keys(LIST_FILTER_DEFAULTS).some(key => filters[key] !== LIST_FILTER_DEFAULTS[key]);
+}
+
+// The badge colours style.css has per zone. A zone the registrar starts serving later gets the
+// neutral one until it is given its own.
+const ZONE_BADGE_CLASSES = {
+    zcash: 'badge-zone-zcash',
+    zec: 'badge-zone-zec',
+    private: 'badge-zone-private',
+    secure: 'badge-zone-secure',
+    safe: 'badge-zone-safe'
+};
+
+function zoneBadgeClass(domain) {
+    return ZONE_BADGE_CLASSES[domain.substring(domain.lastIndexOf('.') + 1)] || 'badge-zone-default';
+}
+
+// Wires one list's filters button and the panel it opens. A chip sets `filters` and calls
+// onChange right away, with no separate apply step; the reset button restores the defaults.
+// The chosen chips are marked with aria-pressed and the open state with aria-expanded, which
+// style.css draws from.
+function bindListFilters({ button, panel, filters, onChange }) {
+    if (!button || !panel) {
+        return { reset: () => {}, renderZones: () => {}, disable: () => {} };
+    }
+    const dot = button.querySelector('.list-filter-dot');
+    const zoneGroup = panel.querySelector('[data-filter-group="zone"]');
+    const resetBtn = panel.querySelector('[data-filter-reset]');
+
+    const setOpen = (open) => {
+        panel.classList.toggle('hidden', !open);
+        panel.classList.toggle('flex', open);
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    const sync = () => {
+        panel.querySelectorAll('[data-filter-group]').forEach(group => {
+            const name = group.getAttribute('data-filter-group');
+            const current = name === 'sort' ? `${filters.sort}:${filters.order}` : filters[name];
+            group.querySelectorAll('.list-filter-chip').forEach(chip => {
+                chip.setAttribute('aria-pressed', chip.getAttribute('data-value') === current ? 'true' : 'false');
+            });
+        });
+        const active = isListFilterActive(filters);
+        if (dot) dot.classList.toggle('hidden', !active);
+        if (resetBtn) resetBtn.disabled = !active;
+    };
+
+    // One chip per zone after the static "All" one.
+    const renderZones = () => {
+        if (!zoneGroup) return;
+        // A zone the registrar no longer serves can't stay chosen.
+        if (filters.zone !== '' && !protocolZones.includes(filters.zone)) {
+            filters.zone = LIST_FILTER_DEFAULTS.zone;
+        }
+        zoneGroup.querySelectorAll('[data-zone-chip]').forEach(chip => chip.remove());
+        protocolZones.forEach(zone => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'list-filter-chip';
+            chip.setAttribute('data-zone-chip', '');
+            chip.setAttribute('data-value', zone);
+            chip.textContent = `.${zone}`;
+            zoneGroup.appendChild(chip);
+        });
+        sync();
+    };
+
+    const reset = () => {
+        Object.assign(filters, LIST_FILTER_DEFAULTS);
+        setOpen(false);
+        sync();
+    };
+
+    panel.addEventListener('click', (e) => {
+        const chip = e.target.closest('.list-filter-chip');
+        const group = chip ? chip.closest('[data-filter-group]') : null;
+        if (!group) return;
+        const name = group.getAttribute('data-filter-group');
+        const value = chip.getAttribute('data-value');
+        if (name === 'sort') {
+            const [sort, order] = value.split(':');
+            if (filters.sort === sort && filters.order === order) return;
+            filters.sort = sort;
+            filters.order = order;
+        } else {
+            if (filters[name] === value) return;
+            filters[name] = value;
+        }
+        sync();
+        onChange();
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            if (!isListFilterActive(filters)) return;
+            Object.assign(filters, LIST_FILTER_DEFAULTS);
+            sync();
+            onChange();
+        });
+    }
+
+    button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
+
+    renderZones();
+
+    return {
+        // Back to the defaults with the panel closed, and nothing reloaded: for leaving the screen.
+        reset,
+        renderZones,
+        // For a registrar that can't apply the options: there is nothing to offer.
+        disable: () => {
+            reset();
+            button.classList.add('hidden');
+        }
+    };
+}
+
+const marketFilterWidget = bindListFilters({
+    button: document.getElementById('marketFilterBtn'),
+    panel: document.getElementById('marketFilterPanel'),
+    filters: marketFilters,
+    onChange: () => {
+        currentMarketpage = 1;
+        marketCursors.clear();
+        loadMarketplaceDomains(currentMarketpage, currentMarketSearch);
+    }
+});
+
+const myNamesFilterWidget = bindListFilters({
+    button: document.getElementById('myNamesFilterBtn'),
+    panel: document.getElementById('myNamesFilterPanel'),
+    filters: myNamesFilters,
+    onChange: () => {
+        currentMyNamesPage = 1;
+        loadMyNamesList(currentMyNamesPage, currentMyNamesSearch);
+    }
+});
+
+// The registrar answered a list without echoing the options: it predates them and ignores them,
+// so the filters are put away and the lists asked for as they were before.
+function disableListOptions() {
+    listOptionsSupported = false;
+    marketCursors.clear();
+    marketFilterWidget.disable();
+    myNamesFilterWidget.disable();
+}
+
+// Adopts the zone list the registrar serves: the registration form's zone picker and the zone
+// filters both follow it, so a zone it adds shows up without a new release of the app.
+function applyProtocolZones(zones) {
+    if (zones.join() === protocolZones.join()) return;
+    protocolZones = zones;
+
+    const selected = domainZoneSelect.value;
+    domainZoneSelect.innerHTML = '';
+    zones.forEach(zone => {
+        const option = document.createElement('option');
+        option.value = `.${zone}`;
+        option.className = 'bg-[#231f20] text-white';
+        option.textContent = `.${zone}`;
+        domainZoneSelect.appendChild(option);
+    });
+    if (zones.includes(selected.substring(1))) {
+        domainZoneSelect.value = selected;
+    }
+    // Re-applies the length limit for the zone now selected, as a choice by the user would.
+    domainZoneSelect.dispatchEvent(new Event('change'));
+
+    marketFilterWidget.renderZones();
+    myNamesFilterWidget.renderZones();
+}
+
 const triggerMarketplaceSearch = bindSearchWidget({
     input: marketSearchInput,
     clearBtn: marketSearchClearBtn,
@@ -3287,6 +3907,7 @@ const triggerMarketplaceSearch = bindSearchWidget({
     onSearch: (searchVal) => {
         currentMarketSearch = searchVal;
         currentMarketpage = 1;
+        marketCursors.clear();
         loadMarketplaceDomains(currentMarketpage, currentMarketSearch);
     }
 });
@@ -3382,19 +4003,26 @@ async function loadMyNamesList(page, search = "") {
             return;
         }
 
+        const pageSize = Math.min(MY_NAMES_PAGE_SIZE, apiMaxCount);
         const payload = {
             type: "my",
             page: page,
-            count: MY_NAMES_PAGE_SIZE,
+            count: pageSize,
             pubkey: userPubKey
         };
+        if (listOptionsSupported) {
+            payload.sort = myNamesFilters.sort;
+            payload.order = myNamesFilters.order;
+            payload.zone = myNamesFilters.zone;
+            payload.status = myNamesFilters.status;
+        }
         if (search) {
             payload.search = search;
         }
 
         const response = await fetch(`${API_BASE_URL}/v1.0/domains`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify(payload)
         });
 
@@ -3408,10 +4036,24 @@ async function loadMyNamesList(page, search = "") {
         if (requestId !== myNamesRequestId) return; // a newer request has since superseded this one
 
         if (data && data.error && data.error.error_message) {
-            throw new Error(data.error.error_message);
+            throw new RegistrarError(data.error.error_message);
         }
 
         if (!response.ok) throw new Error("Failed to fetch my registered names");
+
+        // A registrar from before the options ignores them and echoes none back (see
+        // loadMarketplaceDomains): ask it again without them, the filters put away.
+        if (listOptionsSupported && data && data.response && data.response.sort === undefined) {
+            disableListOptions();
+            return loadMyNamesList(page, search);
+        }
+
+        // A page past the first that came back empty: names went away (sold, given away) since
+        // its page count was shown. Start over at the top.
+        if (page > 1 && data && data.response && Array.isArray(data.response.domains) && data.response.domains.length === 0) {
+            currentMyNamesPage = 1;
+            return loadMyNamesList(currentMyNamesPage, search);
+        }
 
         loading.classList.add('hidden');
         loading.classList.remove('flex');
@@ -3419,7 +4061,7 @@ async function loadMyNamesList(page, search = "") {
         if (!data.response || !data.response.domains || data.response.domains.length === 0) {
             const emptyText = empty.querySelector('p');
             const emptyBtn = document.getElementById('myNamesPageEmptyActionBtn');
-            if (search) {
+            if (search || isListFilterActive(myNamesFilters)) {
                 if (emptyText) {
                     emptyText.setAttribute('data-i18n', 'marketplace.no_results');
                     emptyText.textContent = t('marketplace.no_results');
@@ -3443,22 +4085,20 @@ async function loadMyNamesList(page, search = "") {
         grid.innerHTML = '';
         domains.forEach(item => {
             const isListed = item.price && item.price !== "0" && item.price !== 0;
-            const priceZec = isListed ? parseFloat(item.price) / 100000000 : null;
-            const formattedPrice = isListed ? parseFloat(priceZec.toFixed(8)).toString() : null;
+            const formattedPrice = isListed ? formatZats(item.price) : null;
             
             const itemEl = document.createElement('div');
             itemEl.className = 'market-card bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left';
             
-            let zoneClass = "badge-zone-zcash";
-            if (item.domain.endsWith('.zec')) zoneClass = "badge-zone-zec";
-            else if (item.domain.endsWith('.private')) zoneClass = "badge-zone-private";
-            else if (item.domain.endsWith('.secure')) zoneClass = "badge-zone-secure";
-            else if (item.domain.endsWith('.safe')) zoneClass = "badge-zone-safe";
+            const zoneClass = zoneBadgeClass(item.domain);
             
             const zoneName = item.domain.substring(item.domain.lastIndexOf('.'));
             const safeDomain = escapeHtml(item.domain);
             const safeZoneName = escapeHtml(zoneName);
             const safeAddress = escapeHtml(item.address || '');
+            // What any change to the name costs, in zatoshi, as the registrar priced it; left
+            // undefined when it didn't, which falls back to the price table.
+            const txPriceSats = Number.isInteger(item.tx_price) ? item.tx_price : undefined;
 
             let statusBadge = `<span class="bg-green-500/20 border border-green-500/30 text-green-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" data-i18n="my_names_view.active">${t('my_names_view.active')}</span>`;
             if (isListed) {
@@ -3538,22 +4178,22 @@ async function loadMyNamesList(page, search = "") {
             // Actions handlers:
             if (!isListed) {
                 itemEl.querySelector('.change-address-btn').addEventListener('click', () => {
-                    handleMyNameChangeAddress(item.domain, item.address || '');
+                    handleMyNameChangeAddress(item.domain, item.address || '', txPriceSats);
                 });
 
                 itemEl.querySelector('.change-owner-btn').addEventListener('click', () => {
-                    handleMyNameChangeOwner(item.domain);
+                    handleMyNameChangeOwner(item.domain, txPriceSats);
                 });
 
                 itemEl.querySelector('.list-btn').addEventListener('click', () => {
-                    handleMyNameList(item.domain);
+                    handleMyNameList(item.domain, txPriceSats);
                 });
             } else {
                 itemEl.querySelector('.change-price-btn').addEventListener('click', () => {
-                    handleMyNameList(item.domain);
+                    handleMyNameList(item.domain, txPriceSats);
                 });
                 itemEl.querySelector('.unlist-btn').addEventListener('click', () => {
-                    handleRemoveFromSale(item.domain);
+                    handleRemoveFromSale(item.domain, txPriceSats);
                 });
             }
             
@@ -3564,7 +4204,7 @@ async function loadMyNamesList(page, search = "") {
         grid.classList.add('flex', 'flex-col');
         
         applyTranslations();
-        renderMyNamesPagination(totalCount);
+        renderMyNamesPagination(totalCount, pageSize);
 
     } catch (err) {
         if (requestId !== myNamesRequestId) return; // a newer request has since superseded this one
@@ -3572,7 +4212,7 @@ async function loadMyNamesList(page, search = "") {
         loading.classList.add('hidden');
         loading.classList.remove('flex');
 
-        if (myNamesSearchError && err.message && err.message !== "Failed to fetch my registered names" && err.message !== "Network response was not OK") {
+        if (myNamesSearchError && err instanceof RegistrarError && err.message) {
             myNamesSearchError.style.opacity = '1';
             myNamesSearchError.innerHTML = `
                 <div class="mt-2 flex w-full">
@@ -3590,21 +4230,20 @@ async function loadMyNamesList(page, search = "") {
     }
 }
 
-function renderMyNamesPagination(totalCount) {
+function renderMyNamesPagination(totalCount, pageSize) {
     renderPagination({
         selector: '.my-names-pagination-top, .my-names-pagination-bottom',
         totalCount,
-        pageSize: MY_NAMES_PAGE_SIZE,
+        pageSize,
         getPage: () => currentMyNamesPage,
         setPage: (page) => { currentMyNamesPage = page; },
         reload: () => loadMyNamesList(currentMyNamesPage, currentMyNamesSearch)
     });
 }
 
-async function handleMyNameChangeAddress(domain, currentAddress) {
+async function handleMyNameChangeAddress(domain, currentAddress, txPriceSats) {
     try {
-        const prices = await fetchPrices();
-        const price = getUpdPriceForDomain(domain, prices);
+        const price = await updPriceFor(domain, txPriceSats);
         
         currentRegistrationDomain = domain;
         currentRegistrationPrice = price;
@@ -3624,10 +4263,9 @@ async function handleMyNameChangeAddress(domain, currentAddress) {
     }
 }
 
-async function handleMyNameChangeOwner(domain) {
+async function handleMyNameChangeOwner(domain, txPriceSats) {
     try {
-        const prices = await fetchPrices();
-        const price = getUpdPriceForDomain(domain, prices);
+        const price = await updPriceFor(domain, txPriceSats);
         
         currentRegistrationDomain = domain;
         currentRegistrationPrice = price;
@@ -3647,10 +4285,9 @@ async function handleMyNameChangeOwner(domain) {
     }
 }
 
-async function handleMyNameList(domain) {
+async function handleMyNameList(domain, txPriceSats) {
     try {
-        const prices = await fetchPrices();
-        const price = getUpdPriceForDomain(domain, prices);
+        const price = await updPriceFor(domain, txPriceSats);
         
         currentRegistrationDomain = domain;
         currentRegistrationPrice = price;
@@ -3744,6 +4381,12 @@ function showErrorAlert(message) {
     // showConfirm renders the message as text, so raw API strings are safe to pass through.
     showConfirm(t('confirm_modal.error_title') || 'Error', message, () => {}, null);
 }
+
+// The registrar takes a signed request - the history, a withdrawal - only within a minute of its
+// own clock, and refuses it otherwise with this text. The time in it is the device's, taken just
+// before the request is sent, so this nearly always means the device's clock is wrong, which
+// the user can put right where a bare "Request timeout" told them nothing.
+const REQUEST_TIMEOUT_ERROR = 'Request timeout';
 
 // --- MY TRANSACTIONS VIEW CONTROLLER ---
 
@@ -3873,14 +4516,18 @@ async function loadTransactionsList(page) {
             return;
         }
 
-        const count = TRANSACTIONS_PAGE_SIZE;
+        // Within the registrar's limit, as the other lists are: the count is signed, so a larger
+        // one is refused rather than cut down to the limit.
+        const count = Math.min(TRANSACTIONS_PAGE_SIZE, apiMaxCount);
         // Shaped like the withdrawal: the protocol marker (which carries the network, so a
         // testnet request is not one on mainnet), a version, an operation code the memo parser
         // does not know, and the time - the registrar takes it within a minute of its own
-        // clock, so a request seen once cannot be replayed later. Unix seconds.
-        const nonce = Math.floor(Date.now() / 1000);
+        // clock, so a request seen once cannot be replayed later. Unix seconds, on its clock: the
+        // registrar's answer brings the network (the marker) and the time.
+        await fetchPaymentAddress();
+        const nonce = nowSeconds();
         const msg = `${protocolMarker()}:1:TXS:${currentTransactionsTab}:${userPubKey}:${page}:${count}:${nonce}`;
-        
+
         let signature = "";
         try {
             signature = await walletSession.sign(msg);
@@ -3900,7 +4547,7 @@ async function loadTransactionsList(page) {
 
         const response = await fetch(`${API_BASE_URL}/v1.0/transactions`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify(payload)
         });
 
@@ -3943,8 +4590,24 @@ async function loadTransactionsList(page) {
         transactionsTableError.classList.remove('hidden');
         transactionsTableError.classList.add('flex');
 
-        showErrorAlert(err.message === "Signature failed" ? t('toasts.sign_failed') : t('errors.request_failed'));
+        showErrorAlert(err.message === "Signature failed" ? t('toasts.sign_failed')
+            : err.message === REQUEST_TIMEOUT_ERROR ? t('errors.clock_skew')
+            : t('errors.request_failed'));
     }
+}
+
+// A unix time as the day it falls on in UTC, e.g. "2026-11-03 UTC".
+function formatUtcDate(ts) {
+    const dateObj = new Date(ts * 1000);
+    const yyyy = dateObj.getUTCFullYear();
+    const mm = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dateObj.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd} UTC`;
+}
+
+// A long id or address cut to its ends for a table cell; the whole of it is copied on click.
+function shortenMiddle(text) {
+    return text.length > 8 ? `${text.substring(0, 4)}...${text.substring(text.length - 4)}` : text;
 }
 
 function renderTransactionsTable(txList) {
@@ -3952,9 +4615,14 @@ function renderTransactionsTable(txList) {
     transactionsTableBody.innerHTML = '';
 
     if (currentTransactionsTab === 'in') {
+        // When and how much was paid. A registrar from before it served them sends neither,
+        // and the columns are left out rather than shown empty.
+        const hasPaymentDetails = txList.some(item => item.amount !== undefined);
         transactionsTableHead.innerHTML = `
+            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>` : ''}
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_name">${t('transactions.th_name')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_op">${t('transactions.th_op')}</th>
+            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>` : ''}
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_confs">${t('transactions.th_confs')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
@@ -3987,10 +4655,12 @@ function renderTransactionsTable(txList) {
                     statusText = t('transactions.status_rejected');
                     statusIcon = `<svg class="w-4 h-4 text-red-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
                     break;
-                default: statusText = String(item.status);
+                // An unknown code is shown as it came, as text: the cell is HTML.
+                default: statusText = escapeHtml(String(item.status));
             }
 
-            let confsText = String(item.confirmations || 0);
+            // A count only: anything else from the registrar reads as 0 rather than reaching the HTML.
+            let confsText = String(Number.isInteger(item.confirmations) && item.confirmations > 0 ? item.confirmations : 0);
             if (item.status === 0) {
                 confsText += ` / ${PAYMENT_CONFIRMATIONS}`;
             } else if (item.status === 7) {
@@ -3998,20 +4668,30 @@ function renderTransactionsTable(txList) {
             }
 
             const fullTxId = item.tx_id || "";
-            const trimmedTxId = fullTxId.length > 8 ? `${fullTxId.substring(0, 4)}...${fullTxId.substring(fullTxId.length - 4)}` : fullTxId;
             const safeFullTxId = escapeHtml(fullTxId);
-            const safeTrimmedTxId = escapeHtml(trimmedTxId);
+            const safeTrimmedTxId = escapeHtml(shortenMiddle(fullTxId));
+
+            // The block's time; null for a payment stored before it was kept, whose time
+            // couldn't be filled in.
+            const dateStr = Number.isInteger(item.time) && item.time > 0 ? formatUtcDate(item.time) : '—';
+            const amountStr = Number.isInteger(item.amount) ? formatZats(item.amount) : '—';
+            // A listing also carries the price it puts the name on sale for.
+            const listPriceHint = item.op === 'LST' && Number.isInteger(item.price) && item.price > 0
+                ? `<span class="block mt-1.5 text-[11px] text-amber-300/70 whitespace-nowrap">${escapeHtml(t('transactions.list_price', { price: formatZats(item.price) }))}</span>`
+                : '';
 
             tr.innerHTML = `
+                ${hasPaymentDetails ? `<td class="px-6 py-4 font-semibold text-white/90 font-mono whitespace-nowrap">${dateStr}</td>` : ''}
                 <td class="px-6 py-4 font-medium text-white">${escapeHtml(item.domain_name || "")}</td>
-                <td class="px-6 py-4"><span class="px-2 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-300 rounded text-xs font-bold">${escapeHtml(item.op || "")}</span></td>
+                <td class="px-6 py-4"><span class="px-2 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-300 rounded text-xs font-bold">${escapeHtml(item.op || "")}</span>${listPriceHint}</td>
+                ${hasPaymentDetails ? `<td class="px-6 py-4 font-medium text-white font-mono">${amountStr}</td>` : ''}
                 <td class="px-6 py-4 font-semibold text-white/90">${confsText}</td>
                 <td class="px-6 py-4 flex items-center gap-1 mt-0.5">${statusIcon}<span>${statusText}</span></td>
                 <td class="px-6 py-4">
                     <button class="txid-copy-btn text-amber-300 hover:text-white transition-colors underline font-mono select-none" data-txid="${safeFullTxId}">${safeTrimmedTxId}</button>
                 </td>
                 <td class="px-6 py-4">
-                    <button class="memo-show-btn bg-amber-600/20 hover:bg-amber-600/40 text-amber-200 hover:text-white font-bold py-1 px-3 rounded-lg text-xs transition-colors" data-memo="${escapeHtml(item.memo || '')}">Show</button>
+                    <button class="memo-show-btn bg-amber-600/20 hover:bg-amber-600/40 text-amber-200 hover:text-white font-bold py-1 px-3 rounded-lg text-xs transition-colors" data-memo="${escapeHtml(item.memo || '')}" data-i18n="transactions.show_memo">${escapeHtml(t('transactions.show_memo'))}</button>
                 </td>
             `;
 
@@ -4033,10 +4713,14 @@ function renderTransactionsTable(txList) {
             transactionsTableBody.appendChild(tr);
         });
     } else {
+        // Where each withdrawal went: the user's own address. Left out for a registrar that
+        // doesn't serve it yet.
+        const hasAddress = txList.some(item => typeof item.address === 'string');
         transactionsTableHead.innerHTML = `
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_fee">${t('transactions.th_fee')}</th>
+            ${hasAddress ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_address">${t('transactions.th_address')}</th>` : ''}
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
             <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
         `;
@@ -4047,17 +4731,12 @@ function renderTransactionsTable(txList) {
 
             let dateStr = "";
             if (item.date) {
-                const dateObj = new Date(item.date * 1000);
-                const yyyy = dateObj.getUTCFullYear();
-                const mm = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
-                const dd = String(dateObj.getUTCDate()).padStart(2, '0');
-                dateStr = `${yyyy}-${mm}-${dd} UTC`;
+                dateStr = formatUtcDate(item.date);
             }
 
             let amt = "0";
             if (item.amount) {
-                const amtZec = parseFloat(item.amount) / 100000000;
-                amt = parseFloat(amtZec.toFixed(8)).toString();
+                amt = formatZats(item.amount);
             }
 
             let feeVal = item.fee !== undefined ? String(item.fee).replace('%', '') : "";
@@ -4077,18 +4756,22 @@ function renderTransactionsTable(txList) {
                     statusText = t('transactions.status_error');
                     statusIcon = `<svg class="w-4 h-4 text-red-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
                     break;
-                default: statusText = String(item.status);
+                // An unknown code is shown as it came, as text: the cell is HTML.
+                default: statusText = escapeHtml(String(item.status));
             }
 
             const fullTxId = item.tx_id || "";
-            const trimmedTxId = fullTxId.length > 8 ? `${fullTxId.substring(0, 4)}...${fullTxId.substring(fullTxId.length - 4)}` : fullTxId;
             const safeFullTxId = escapeHtml(fullTxId);
-            const safeTrimmedTxId = escapeHtml(trimmedTxId);
+            const safeTrimmedTxId = escapeHtml(shortenMiddle(fullTxId));
+            const fullAddress = typeof item.address === 'string' ? item.address : '';
 
             tr.innerHTML = `
                 <td class="px-6 py-4 font-semibold text-white/90 font-mono">${dateStr}</td>
                 <td class="px-6 py-4 font-medium text-white font-mono">${amt}</td>
                 <td class="px-6 py-4 font-medium text-white/80 font-mono">${escapeHtml(feeVal)}</td>
+                ${hasAddress ? `<td class="px-6 py-4">
+                    <button class="address-copy-btn text-amber-300 hover:text-white transition-colors underline font-mono select-none" data-address="${escapeHtml(fullAddress)}" data-i18n-title="tooltips.copy_address" title="${escapeHtml(t('tooltips.copy_address'))}">${escapeHtml(shortenMiddle(fullAddress))}</button>
+                </td>` : ''}
                 <td class="px-6 py-4">
                     <button class="txid-copy-btn text-amber-300 hover:text-white transition-colors underline font-mono select-none" data-txid="${safeFullTxId}">${safeTrimmedTxId}</button>
                 </td>
@@ -4103,6 +4786,18 @@ function renderTransactionsTable(txList) {
                     window.showToast(t('transactions.copied') || "Copied to clipboard!");
                 }
             });
+
+            const addressCopyBtn = tr.querySelector('.address-copy-btn');
+            if (addressCopyBtn) {
+                addressCopyBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const address = this.getAttribute('data-address');
+                    if (address) {
+                        copyTextToClipboard(address);
+                        window.showToast(t('my_names_view.copied'));
+                    }
+                });
+            }
 
             transactionsTableBody.appendChild(tr);
         });
@@ -4193,21 +4888,37 @@ const balanceValueEl = document.getElementById('balanceValue');
 const withdrawBlock = document.getElementById('withdrawBlock');
 const withdrawAddressInput = document.getElementById('withdrawAddressInput');
 const withdrawAddressErrorMsg = document.getElementById('withdrawAddressErrorMsg');
+const withdrawPayAddressMsg = document.getElementById('withdrawPayAddressMsg');
 const withdrawBtn = document.getElementById('withdrawBtn');
 const withdrawFeeBlock = document.getElementById('withdrawFeeBlock');
 const withdrawPaidAmount = document.getElementById('withdrawPaidAmount');
 const withdrawMinMsg = document.getElementById('withdrawMinMsg');
 
-let currentBalanceAmount = 0;
+// The balance as the registrar served it, in whole zatoshi: what a withdrawal asks for, exactly.
+let currentBalanceSats = 0;
 
-// What a withdrawal of `amount` ZEC pays out once the service fee is taken. An estimate for
-// display only - the registrar computes the real payout.
-function netAfterRefundFee(amount) {
+// What a withdrawal of `zats` zatoshi pays out once the service fee is taken, in ZEC. An estimate
+// for display only - the registrar computes the real payout.
+function netAfterRefundFee(zats) {
     // In whole zatoshi and rounded down, as the registrar pays it: rounding to the nearest showed
     // a zatoshi more than arrives, e.g. 0.00100001 for a balance of 0.00105264, which pays 0.001.
-    const zats = Math.round(amount * ZATOSHIS_PER_ZEC);
-    const net = Math.floor(zats * (100 - currentRefundFeePercent) / 100) / ZATOSHIS_PER_ZEC;
-    return parseFloat(net.toFixed(8)).toString(); // remove trailing zeros reliably
+    // In BigInt for a whole fee, as the registrar's integer division: zats * 95 leaves the safe
+    // integers far below any balance's limit.
+    const kept = 100 - currentRefundFeePercent;
+    const net = Number.isInteger(kept)
+        ? BigInt(zats) * BigInt(kept) / 100n
+        : BigInt(Math.floor(zats * kept / 100));
+    return formatZats(net);
+}
+
+// The text of a registrar's error answer: its error_message, or the string it is. Anything else,
+// an object without one, is not shown as "[object Object]" but as `fallback`.
+function apiErrorText(error, fallback) {
+    if (typeof error === 'string' && error !== '') return error;
+    if (error && typeof error === 'object' && typeof error.error_message === 'string' && error.error_message !== '') {
+        return error.error_message;
+    }
+    return fallback;
 }
 
 // The label states the rate in words, so it is re-rendered whenever the served fee changes.
@@ -4255,30 +4966,20 @@ function closeBalanceModal() {
     }, 300);
 }
 
-function formatBalanceDisplay(balanceStr) {
-    const num = parseFloat(balanceStr);
-    if (isNaN(num)) return balanceStr;
-    if (num % 1 === 0) {
-        return num.toString();
-    }
-    let s = num.toFixed(8);
-    s = s.replace(/\.?0+$/, "");
-    return s;
-}
-
-function updateWithdrawBlockState(balance) {
-    const numericBalance = parseFloat(balance) || 0;
+// `zats`: the balance in whole zatoshi.
+function updateWithdrawBlockState(zats) {
+    const balanceZats = Number.isSafeInteger(zats) ? zats : 0;
     // A balance below the minimum stays on the account until refunds add up to it: the registrar
     // refuses to pay it out, as each payout costs it a network fee.
-    const belowMinimum = numericBalance > 0 && numericBalance < currentMinWithdrawal;
+    const belowMinimum = balanceZats > 0 && balanceZats < currentMinWithdrawalSats;
     if (withdrawMinMsg) {
-        withdrawMinMsg.textContent = t('balance_modal.min_withdrawal', { amount: formatBalanceDisplay(currentMinWithdrawal) });
+        withdrawMinMsg.textContent = t('balance_modal.min_withdrawal', { amount: formatZats(currentMinWithdrawalSats) });
         withdrawMinMsg.classList.toggle('hidden', !belowMinimum);
     }
-    if (numericBalance > 0 && !belowMinimum) {
+    if (balanceZats > 0 && !belowMinimum) {
         withdrawBlock.classList.remove('opacity-40', 'pointer-events-none');
         if (withdrawFeeBlock && withdrawPaidAmount) {
-            withdrawPaidAmount.textContent = `~ ${netAfterRefundFee(numericBalance)} ZEC`;
+            withdrawPaidAmount.textContent = `~ ${netAfterRefundFee(balanceZats)} ZEC`;
             withdrawFeeBlock.classList.remove('hidden');
         }
     } else {
@@ -4304,9 +5005,7 @@ async function fetchUserBalance(showToast = false) {
     try {
         const response = await fetch(`${API_BASE_URL}/v1.0/balance`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify({
                 action: "get",
                 pubkey: userPubKey
@@ -4315,8 +5014,7 @@ async function fetchUserBalance(showToast = false) {
         
         const data = await response.json();
         if (data.error) {
-            const errMsg = (typeof data.error === 'object' && data.error.error_message) ? data.error.error_message : data.error;
-            showErrorAlert(errMsg);
+            showErrorAlert(apiErrorText(data.error, t('errors.fetch_balance_failed')));
             balanceValueEl.textContent = t('confirm_modal.error_title') || "Error";
             updateWithdrawBlockState(0);
         } else if (data.response && data.response.balance !== undefined) {
@@ -4330,12 +5028,17 @@ async function fetchUserBalance(showToast = false) {
             }
             const minWithdrawal = parseInt(data.response.min_withdrawal, 10);
             if (Number.isSafeInteger(minWithdrawal) && minWithdrawal >= 0) {
-                currentMinWithdrawal = minWithdrawal / 100000000;
+                currentMinWithdrawalSats = minWithdrawal;
             }
-            currentBalanceAmount = parseFloat(data.response.balance) / 100000000;
-            const formatted = formatBalanceDisplay(currentBalanceAmount);
+            // Kept in whole zatoshi, as served: a withdrawal asks for exactly this.
+            const balance = Number(data.response.balance);
+            if (!Number.isSafeInteger(balance) || balance < 0) {
+                throw new Error('Invalid balance: ' + data.response.balance);
+            }
+            currentBalanceSats = balance;
+            const formatted = formatZats(currentBalanceSats);
             balanceValueEl.textContent = formatted;
-            updateWithdrawBlockState(currentBalanceAmount);
+            updateWithdrawBlockState(currentBalanceSats);
             if (showToast) {
                 window.showToast(t('toasts.balance_updated', { amount: formatted }));
             }
@@ -4356,16 +5059,16 @@ function validateWithdrawInput() {
     const addr = withdrawAddressInput.value.trim();
     // Withdrawals are not embedded in a memo, so the memo budget does not constrain them
     const isValid = isValidOrchardAddress(addr, null);
-    
-    if (addr.length > 0 && !isValid) {
-        withdrawAddressErrorMsg.classList.remove('hidden');
-        withdrawAddressInput.classList.add('border-red-500');
-    } else {
-        withdrawAddressErrorMsg.classList.add('hidden');
-        withdrawAddressInput.classList.remove('border-red-500');
-    }
-    
-    const isBtnDisabled = !isValid || addr.length === 0;
+    // The payment address the registrar serves is the wallet payouts are sent from: it refuses a
+    // withdrawal to it (paid there, the money would never leave that wallet), so the page says
+    // why here rather than with a general error after the request.
+    const isPayAddress = isValid && addr === document.getElementById('payAddress')?.value.trim();
+
+    withdrawAddressErrorMsg.classList.toggle('hidden', !(addr.length > 0 && !isValid));
+    withdrawPayAddressMsg.classList.toggle('hidden', !isPayAddress);
+    withdrawAddressInput.classList.toggle('border-red-500', (addr.length > 0 && !isValid) || isPayAddress);
+
+    const isBtnDisabled = !isValid || addr.length === 0 || isPayAddress;
     withdrawBtn.disabled = isBtnDisabled;
     if (isBtnDisabled) {
         withdrawBtn.classList.add('opacity-50', 'pointer-events-none');
@@ -4374,7 +5077,13 @@ function validateWithdrawInput() {
     }
 }
 
+// Set from the first click until the request has an answer: a second click meanwhile would sign
+// and send a second withdrawal, refused as a duplicate after the first one went through.
+let withdrawInFlight = false;
+
 async function handleWithdraw() {
+    if (withdrawInFlight) return;
+
     const userPubKey = getCachedPublicKey();
     if (!userPubKey) {
         showErrorAlert(t('errors.not_logged_in'));
@@ -4382,7 +5091,7 @@ async function handleWithdraw() {
     }
     
     const address = withdrawAddressInput.value.trim();
-    if (!address || currentBalanceAmount < currentMinWithdrawal) return;
+    if (!address || currentBalanceSats <= 0 || currentBalanceSats < currentMinWithdrawalSats) return;
     
     // Check if wallet session is unlocked
     if (!walletSession.isUnlocked()) {
@@ -4390,35 +5099,51 @@ async function handleWithdraw() {
         return;
     }
     
-    const amountZatoshis = Math.round(parseFloat(currentBalanceAmount) * 100000000).toString();
-    const amount = amountZatoshis;
-    const nonce = Math.floor(Date.now() / 1000).toString();
-    
-    // Signed message: {MARKER}:1:WDR:{user_pubkey}:{address}:{amount}:{nonce}
-    //
-    // The marker/version/op head mirrors the memo commands and must match the registrar's
-    // PROTOCOL_MARKER . ':1:WDR:' exactly. WDR is deliberately NOT in the indexer's OP_LIST,
-    // so this string can never be mistaken for an on-chain command and vice versa.
-    //
-    // The prefix is what makes the artefact self-describing: this signature is the user's
-    // only evidence in a payout dispute, and without it the request is four anonymous
-    // colon-separated fields that name neither the service, the network nor the operation.
-    // Deriving the marker from the served network (rather than inlining it) is what stops a
-    // testnet-signed withdrawal from being replayable against mainnet.
-    const message = `${protocolMarker()}:1:WDR:${userPubKey}:${address}:${amount}:${nonce}`;
-    
+    withdrawInFlight = true;
     withdrawBtn.disabled = true;
     const originalBtnHTML = withdrawBtn.innerHTML;
     withdrawBtn.innerHTML = `<span class="loader"></span> ${t('balance_modal.btn_withdraw_processing')}`;
     
     try {
+        // The network (the marker) and the registrar's clock, which takes the nonce within a minute.
+        let payAddress;
+        try {
+            payAddress = await fetchPaymentAddress();
+        } catch (err) {
+            console.error("Payment address fetch failed:", err);
+            showErrorAlert(t('errors.request_failed'));
+            return;
+        }
+        // Checked here too: the field the validator compares with is empty until the
+        // registrar first answers.
+        if (address === payAddress) {
+            showErrorAlert(t('balance_modal.error_pay_address'));
+            return;
+        }
+
+        // The whole balance, in zatoshi as the registrar served it.
+        const amountZats = currentBalanceSats;
+        const amount = String(amountZats);
+        const nonce = nowSeconds().toString();
+        
+        // Signed message: {MARKER}:1:WDR:{user_pubkey}:{address}:{amount}:{nonce}
+        //
+        // The marker/version/op head mirrors the memo commands and must match the registrar's
+        // PROTOCOL_MARKER . ':1:WDR:' exactly. WDR is deliberately NOT in the indexer's OP_LIST,
+        // so this string can never be mistaken for an on-chain command and vice versa.
+        //
+        // The prefix is what makes the artefact self-describing: this signature is the user's
+        // only evidence in a payout dispute, and without it the request is four anonymous
+        // colon-separated fields that name neither the service, the network nor the operation.
+        // Deriving the marker from the served network (rather than inlining it) is what stops a
+        // testnet-signed withdrawal from being replayable against mainnet.
+        const message = `${protocolMarker()}:1:WDR:${userPubKey}:${address}:${amount}:${nonce}`;
+        
         const signature = await walletSession.sign(message);
         
         const response = await fetch(`${API_BASE_URL}/v1.0/balance`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'text/plain' },
             body: JSON.stringify({
                 action: "withdraw",
                 pubkey: userPubKey,
@@ -4431,15 +5156,13 @@ async function handleWithdraw() {
         
         const data = await response.json();
         if (data.error) {
-            const errMsg = (typeof data.error === 'object' && data.error.error_message) ? data.error.error_message : data.error;
-            showErrorAlert(errMsg);
+            const errMsg = apiErrorText(data.error, t('errors.withdraw_unexpected_err'));
+            showErrorAlert(errMsg === REQUEST_TIMEOUT_ERROR ? t('errors.clock_skew') : errMsg);
         } else if (data.response === 1) {
-            const numericBalance = parseFloat(currentBalanceAmount) || 0; // ZEC, not the zatoshi `amount` sent to the API
-            window.showToast(t('toasts.withdraw_success', { amount: `~ ${netAfterRefundFee(numericBalance)}` }));
+            window.showToast(t('toasts.withdraw_success', { amount: `~ ${netAfterRefundFee(amountZats)}` }));
             // Automatically refresh balance after withdrawal
             await fetchUserBalance(false);
             withdrawAddressInput.value = '';
-            validateWithdrawInput();
         } else {
             showErrorAlert(t('errors.withdraw_unexpected_err'));
         }
@@ -4447,8 +5170,11 @@ async function handleWithdraw() {
         console.error("Withdrawal signature/request failed:", e);
         showErrorAlert(t('errors.sign_or_req_failed'));
     } finally {
-        withdrawBtn.disabled = false;
+        withdrawInFlight = false;
         withdrawBtn.innerHTML = originalBtnHTML;
+        // Enabled again only for an address that is still there and valid (emptied after a
+        // withdrawal): the validator decides, as it does on every input.
+        validateWithdrawInput();
     }
 }
 
@@ -4644,7 +5370,7 @@ if (openOnboardingBtn) {
     });
 }
 
-// Auto-open onboarding if not done yet
-if (localStorage.getItem('zcash_onboarded') !== 'true') {
+// Auto-open onboarding if not done yet (not without storage: the preloader stays up then)
+if (storageAvailable && localStorage.getItem('zcash_onboarded') !== 'true') {
     openOnboarding();
 }

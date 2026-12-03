@@ -6,15 +6,18 @@
     <!-- connect-src must cover whatever getDynamicAPIBaseURL() derives at runtime: it builds
          registrar.<apex-hostname>, so the wildcard keeps apex, www and staging subdomains working.
          If this app is ever served from a different domain, add that domain's registrar here.
-         Keep the connect-src text byte for byte as it is: the nginx config of the onion mirror
-         rewrites it with sub_filter by exact match, and an edited string would no longer match.
+         The onion mirror's registrar is listed by its own address: the onion serves this file as
+         it stands (no rewriting of it on the way), so tools/verify.py can check the app there too.
+         Its http: origin is no opening for the https site, where a browser blocks it as mixed
+         content anyway. js/app.js holds the payment address that registrar serves to the
+         published one (ONION_REGISTRAR), as it does for registrar.zcashnames.co.
          The script-src hash pins the single inline script element further down (the locked-state
          header helper). Changing it by even one character - whitespace included - makes the
          browser block it and log a CSP error on every load, so re-pin it in the same change; this
          prints the value to paste (the pattern only matches a tag opening its own line, so it
          skips this comment):
            python3 -c "import re,hashlib,base64;b=re.search(rb'\n[ \t]*<script>(.*?)</script>',open('app.html','rb').read(),re.S).group(1);print('sha256-'+base64.b64encode(hashlib.sha256(b).digest()).decode())" -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Wnm5UiizU+ItJZN0gGFBiuGoi1uZY5Od1WJhtMOjvLw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.zcashnames.co https://*.zcashnames.loc; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Wnm5UiizU+ItJZN0gGFBiuGoi1uZY5Od1WJhtMOjvLw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.zcashnames.co http://registrar.zns42gxtnultmfkuxu3ypawozpn4asbkqpqzlmlrp72u3nbggvn2c2ad.onion; object-src 'none'; base-uri 'self'; form-action 'self';">
 
     <!-- Primary Title & SEO Meta Tags -->
     <title data-i18n="title">ZCashNames - Decentralized Domain Name Service for ZCash (.zcash & .zec)</title>
@@ -58,21 +61,21 @@
 
     <!-- Favicons & App Icons for Desktop, Mac, iOS & Android -->
     <!-- 1. Fallback for legacy browsers and direct root requests -->
-    <link rel="icon" href="favicon.ico?v=1.0.7" sizes="any">
+    <link rel="icon" href="favicon.ico?v=1.0.8" sizes="any">
     <!-- 2. Standard PNG favicons for desktop browsers -->
-    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png?v=1.0.7">
-    <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png?v=1.0.7">
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png?v=1.0.8">
+    <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png?v=1.0.8">
     <!-- 3. Infinite-scaling vector icon for modern PC/Mac/Mobile browsers -->
-    <link rel="icon" href="images/favicon.svg?v=1.0.7" type="image/svg+xml">
+    <link rel="icon" href="images/favicon.svg?v=1.0.8" type="image/svg+xml">
     <!-- 4. High-res icon for Apple iOS home screens -->
-    <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png?v=1.0.7">
+    <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png?v=1.0.8">
     <!-- 5. Web Manifest linking 192x192 and 512x512 icons for Android & PWAs -->
-    <link rel="manifest" href="site.webmanifest?v=1.0.7">
+    <link rel="manifest" href="site.webmanifest?v=1.0.8">
     <!-- 6. LLM / AI Search Indexing standard -->
     <link rel="alternate" type="text/markdown" href="llms.txt" title="LLM Documentation">
 
     <!-- EasyQRCodeJS for generating the payment QR -->
-    <script defer src="js/vendor/easy.qrcode.min.js?v=1.0.7"></script>
+    <script defer src="js/vendor/easy.qrcode.min.js?v=1.0.8"></script>
     <!-- Critical preloader styles, inline and deliberately ahead of the stylesheets.
          The loading screen is otherwise positioned and coloured only by Tailwind utilities,
          and tailwind.css is the last of three stylesheets in this head. Firefox paints
@@ -102,13 +105,13 @@
       .app-spinner { border-bottom-color: transparent; border-left-color: transparent; }
     </style>
     <!-- Custom Style Sheet (fonts loaded via a separate <link> so both fetch in parallel instead of a serial @import) -->
-    <link rel="stylesheet" href="css/fonts.css?v=1.0.7">
-    <link rel="stylesheet" href="css/style.css?v=1.0.7">
+    <link rel="stylesheet" href="css/fonts.css?v=1.0.8">
+    <link rel="stylesheet" href="css/style.css?v=1.0.8">
     <!-- Precompiled Tailwind utilities. Generated by the Tailwind CLI (see tailwind.config.js
          and `npm run build:css`) rather than the browser JIT runtime, which must not ship to
          production. Loaded last to keep the previous cascade order: the JIT used to append its
          <style> at the end of <head>, so utilities win specificity ties against style.css. -->
-    <link rel="stylesheet" href="css/tailwind.css?v=1.0.7">
+    <link rel="stylesheet" href="css/tailwind.css?v=1.0.8">
 
     <!-- Structured Data / JSON-LD for Search Engines -->
     <script type="application/ld+json">
@@ -166,7 +169,7 @@
                 <div class="absolute inset-0 rounded-full border-4 border-amber-500/10"></div>
                 <div class="app-spinner absolute inset-0 rounded-full border-4 border-t-amber-500 border-r-amber-500 animate-spin"></div>
             </div>
-            <span class="text-xs font-bold tracking-widest text-amber-300 uppercase animate-pulse">Loading App</span>
+            <span id="appPreloaderLabel" class="text-xs font-bold tracking-widest text-amber-300 uppercase animate-pulse">Loading App</span>
         </div>
     </div>
 
@@ -513,17 +516,49 @@
                 
                 <!-- Marketplace Search Block -->
                 <div class="flex flex-col sm:flex-row gap-3 items-center w-full">
-                    <div class="relative flex items-center bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 flex-grow w-full">
-                        <svg class="w-4 h-4 text-amber-300/80 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                        <input type="text" id="marketSearchInput" class="bg-transparent text-white text-sm outline-none w-full placeholder-amber-300/40" placeholder="Search domains on sale..." data-i18n-placeholder="marketplace.search_placeholder" autocomplete="off" spellcheck="false" maxlength="64">
-                        <button id="marketSearchClearBtn" class="hidden text-white/40 hover:text-white transition-colors ml-2 flex-shrink-0" data-i18n-title="tooltips.clear_search" title="Clear search">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    <div class="flex items-center gap-3 flex-grow w-full min-w-0">
+                        <div class="relative flex items-center bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 flex-grow w-full min-w-0">
+                            <svg class="w-4 h-4 text-amber-300/80 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                            <input type="text" id="marketSearchInput" class="bg-transparent text-white text-sm outline-none w-full placeholder-amber-300/40" placeholder="Search domains on sale..." data-i18n-placeholder="marketplace.search_placeholder" autocomplete="off" spellcheck="false" maxlength="64">
+                            <button id="marketSearchClearBtn" class="hidden text-white/40 hover:text-white transition-colors ml-2 flex-shrink-0" data-i18n-title="tooltips.clear_search" title="Clear search">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+                        <!-- Filters toggle: opens the panel below the search row -->
+                        <button type="button" id="marketFilterBtn" class="list-filter-btn relative flex items-center justify-center w-11 h-11 flex-shrink-0 rounded-xl text-amber-300 hover:text-white transition-all" aria-expanded="false" aria-controls="marketFilterPanel" data-i18n-title="filters.toggle" title="Filters">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                            <span class="list-filter-dot hidden" aria-hidden="true"></span>
                         </button>
                     </div>
                     <button id="marketSearchBtn" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-6 rounded-xl transition-all shadow-md shadow-amber-950/30 flex items-center justify-center gap-2 h-11 flex-shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                         <span data-i18n="marketplace.search_btn">Search</span>
                     </button>
+                </div>
+                <!-- Filters Panel: applied as soon as a choice is made, reset on leaving the screen -->
+                <div id="marketFilterPanel" class="list-filter-panel hidden flex-col gap-4 w-full rounded-2xl p-4 sm:p-5">
+                    <div class="flex flex-col gap-2">
+                        <span class="list-filter-label" data-i18n="filters.zone">Zone</span>
+                        <div class="flex flex-wrap gap-2" data-filter-group="zone">
+                            <button type="button" class="list-filter-chip" data-value="" data-i18n="filters.all">All</button>
+                            <!-- One chip per zone after it, rendered by JS from the registrar's zone list -->
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <span class="list-filter-label" data-i18n="filters.sort">Sort by</span>
+                        <div class="flex flex-wrap gap-2" data-filter-group="sort">
+                            <button type="button" class="list-filter-chip" data-value="name:asc" data-i18n="filters.sort_name_asc">Name A–Z</button>
+                            <button type="button" class="list-filter-chip" data-value="name:desc" data-i18n="filters.sort_name_desc">Name Z–A</button>
+                            <button type="button" class="list-filter-chip" data-value="price:asc" data-i18n="filters.sort_price_asc">Price: low to high</button>
+                            <button type="button" class="list-filter-chip" data-value="price:desc" data-i18n="filters.sort_price_desc">Price: high to low</button>
+                        </div>
+                    </div>
+                    <div class="flex justify-end border-t border-white/5 pt-3">
+                        <button type="button" class="list-filter-reset flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-white transition-colors disabled:opacity-40 disabled:pointer-events-none" data-filter-reset>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                            <span data-i18n="filters.reset">Reset filters</span>
+                        </button>
+                    </div>
                 </div>
                 <!-- Search Error Message Container -->
                 <div id="marketSearchError" class="text-left text-sm font-medium transition-all duration-300 opacity-0 flex items-center w-full">
@@ -582,17 +617,57 @@
 
                 <!-- My Names Search Block -->
                 <div class="flex flex-col sm:flex-row gap-3 items-center w-full">
-                    <div class="relative flex items-center bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 flex-grow w-full">
-                        <svg class="w-4 h-4 text-amber-300/80 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                        <input type="text" id="myNamesSearchInput" class="bg-transparent text-white text-sm outline-none w-full placeholder-amber-300/40" placeholder="Search your registered names..." data-i18n-placeholder="my_names_page.search_placeholder" autocomplete="off" spellcheck="false" maxlength="64">
-                        <button id="myNamesSearchClearBtn" class="hidden text-white/40 hover:text-white transition-colors ml-2 flex-shrink-0" data-i18n-title="tooltips.clear_search" title="Clear search">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    <div class="flex items-center gap-3 flex-grow w-full min-w-0">
+                        <div class="relative flex items-center bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 flex-grow w-full min-w-0">
+                            <svg class="w-4 h-4 text-amber-300/80 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                            <input type="text" id="myNamesSearchInput" class="bg-transparent text-white text-sm outline-none w-full placeholder-amber-300/40" placeholder="Search your registered names..." data-i18n-placeholder="my_names_page.search_placeholder" autocomplete="off" spellcheck="false" maxlength="64">
+                            <button id="myNamesSearchClearBtn" class="hidden text-white/40 hover:text-white transition-colors ml-2 flex-shrink-0" data-i18n-title="tooltips.clear_search" title="Clear search">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+                        <!-- Filters toggle: opens the panel below the search row -->
+                        <button type="button" id="myNamesFilterBtn" class="list-filter-btn relative flex items-center justify-center w-11 h-11 flex-shrink-0 rounded-xl text-amber-300 hover:text-white transition-all" aria-expanded="false" aria-controls="myNamesFilterPanel" data-i18n-title="filters.toggle" title="Filters">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                            <span class="list-filter-dot hidden" aria-hidden="true"></span>
                         </button>
                     </div>
                     <button id="myNamesSearchBtn" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 px-6 rounded-xl transition-all shadow-md shadow-amber-950/30 flex items-center justify-center gap-2 h-11 flex-shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                         <span data-i18n="my_names_page.search_btn">Search</span>
                     </button>
+                </div>
+                <!-- Filters Panel: applied as soon as a choice is made, reset on leaving the screen -->
+                <div id="myNamesFilterPanel" class="list-filter-panel hidden flex-col gap-4 w-full rounded-2xl p-4 sm:p-5">
+                    <div class="flex flex-col gap-2">
+                        <span class="list-filter-label" data-i18n="filters.status">Status</span>
+                        <div class="flex flex-wrap gap-2" data-filter-group="status">
+                            <button type="button" class="list-filter-chip" data-value="all" data-i18n="filters.all">All</button>
+                            <button type="button" class="list-filter-chip" data-value="listed" data-i18n="filters.status_listed">On Sale</button>
+                            <button type="button" class="list-filter-chip" data-value="not_listed" data-i18n="filters.status_not_listed">Active</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <span class="list-filter-label" data-i18n="filters.zone">Zone</span>
+                        <div class="flex flex-wrap gap-2" data-filter-group="zone">
+                            <button type="button" class="list-filter-chip" data-value="" data-i18n="filters.all">All</button>
+                            <!-- One chip per zone after it, rendered by JS from the registrar's zone list -->
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <span class="list-filter-label" data-i18n="filters.sort">Sort by</span>
+                        <div class="flex flex-wrap gap-2" data-filter-group="sort">
+                            <button type="button" class="list-filter-chip" data-value="name:asc" data-i18n="filters.sort_name_asc">Name A–Z</button>
+                            <button type="button" class="list-filter-chip" data-value="name:desc" data-i18n="filters.sort_name_desc">Name Z–A</button>
+                            <button type="button" class="list-filter-chip" data-value="price:asc" data-i18n="filters.sort_price_asc">Price: low to high</button>
+                            <button type="button" class="list-filter-chip" data-value="price:desc" data-i18n="filters.sort_price_desc">Price: high to low</button>
+                        </div>
+                    </div>
+                    <div class="flex justify-end border-t border-white/5 pt-3">
+                        <button type="button" class="list-filter-reset flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-white transition-colors disabled:opacity-40 disabled:pointer-events-none" data-filter-reset>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                            <span data-i18n="filters.reset">Reset filters</span>
+                        </button>
+                    </div>
                 </div>
                 <!-- My Names Search Error Message Container -->
                 <div id="myNamesSearchError" class="text-left text-sm font-medium transition-all duration-300 opacity-0 flex items-center w-full">
@@ -795,6 +870,7 @@
                     <label class="text-[11px] text-amber-300/60 uppercase tracking-wider font-semibold pl-1" data-i18n="balance_modal.label_address">Please, enter your Unified Address to withdraw funds</label>
                     <input type="text" id="withdrawAddressInput" class="w-full bg-black/20 border border-white/10 rounded-xl py-3 pl-4 pr-10 text-white text-sm focus:outline-none focus:border-amber-500 transition-colors" data-i18n-placeholder="balance_modal.placeholder_address" placeholder="u1..." autocomplete="off" />
                     <p id="withdrawAddressErrorMsg" class="text-red-400 text-xs hidden text-left pl-1" data-i18n="balance_modal.error_address">Invalid Unified Address (must start with 'u1' and contain an Orchard receiver)</p>
+                    <p id="withdrawPayAddressMsg" class="text-red-400 text-xs hidden text-left pl-1" data-i18n="balance_modal.error_pay_address">This is the service's payment address, where payouts are sent from. Withdraw to an address of your own.</p>
                 </div>
                 
                 <!-- Service Fee Calculation Block -->
@@ -1251,6 +1327,6 @@
     </div>
 
     <!-- Application Controller Logic -->
-    <script type="module" src="js/app.js?v=1.0.7"></script>
+    <script type="module" src="js/app.js?v=1.0.8"></script>
 </body>
 </html>
