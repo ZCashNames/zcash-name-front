@@ -74,6 +74,7 @@ npm run build:css                # or watch:css; rebuild when classes change
   is on, and no request reaches the registrar.
 - **Tests:** `node scripts/payaddr.test.js`, `node scripts/poll.test.js` (the payment status checks),
   `node scripts/search.test.js` (answers to a name search that come back after the name was edited),
+  `node scripts/market.test.js` (the marketplace list, with the user's own listings and others'),
   `node scripts/ua_corpus.test.mjs`, `node scripts/vendor_kat.test.mjs`
   and `node scripts/seed_crypto.test.mjs` (the stored seed's encryption). `node scripts/commands.test.mjs` runs the
   commands and requests the app signs through the indexer's own parser and the registrar's signed strings: it needs
