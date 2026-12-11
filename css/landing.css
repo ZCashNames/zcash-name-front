@@ -41,6 +41,14 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+/* Arabic and Persian (<html dir="rtl">, js/landing.js): Inter has no Arabic letters, they come
+   from the first of these the visitor's system has. */
+[dir="rtl"] { --sans: 'Inter', 'Vazirmatn', 'Noto Sans Arabic', system-ui, 'Segoe UI', Tahoma, sans-serif; }
+/* Arabic script joins its letters: spacing them out breaks the words apart. */
+[dir="rtl"] * { letter-spacing: normal !important; }
+/* Code - an address, a name, a command, a path - reads left to right in a right-to-left
+   sentence too, and keeps its punctuation in place. */
+[dir="rtl"] code { direction: ltr; unicode-bidi: isolate; }
 
 * { box-sizing: border-box; }
 
@@ -90,10 +98,10 @@ code { font-family: var(--mono); }
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 .skip {
-  position: absolute; left: -9999px; top: 0; z-index: 100;
-  background: var(--amber); color: #fff; padding: 10px 16px; border-radius: 0 0 8px 0; font-weight: 600;
+  position: absolute; inset-inline-start: -9999px; top: 0; z-index: 100;
+  background: var(--amber); color: #fff; padding: 10px 16px; border-radius: 0; border-end-end-radius: 8px; font-weight: 600;
 }
-.skip:focus { left: 0; }
+.skip:focus { inset-inline-start: 0; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
 
 .eyebrow {
@@ -139,14 +147,14 @@ code { font-family: var(--mono); }
 .brand:hover .brand-mark { transform: scale(1.05); }
 /* align-items:center so a label that still ends up on two lines centres against the
    single-line ones instead of leaving them hanging at the top of a taller row. */
-.nav-links { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+.nav-links { display: flex; align-items: center; gap: 18px; margin-inline-start: auto; }
 
 /* Language picker. Sits in the header next to the primary action rather than being buried
    in the footer - a visitor who cannot read the page must be able to find it without
    reading the page. */
 .lang-picker {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 10px 5px 11px; border-radius: 999px;
+  padding-block: 5px; padding-inline: 11px 10px; border-radius: 999px;
   background: rgba(255,255,255,.05); border: 1px solid var(--line);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   transition: border-color .15s ease, background .15s ease;
@@ -157,7 +165,7 @@ code { font-family: var(--mono); }
 #langSelect {
   background: transparent; border: 0; color: var(--amber-200);
   font: inherit; font-size: .85rem; font-weight: 600;
-  padding: 2px 2px 2px 0; cursor: pointer; outline: none;
+  padding-block: 2px; padding-inline: 0 2px; cursor: pointer; outline: none;
 }
 #langSelect option { background: var(--surface); color: var(--text); }
 
@@ -197,6 +205,7 @@ code { font-family: var(--mono); }
 .hl { color: var(--amber); }
 .lede { font-size: 1.09rem; color: var(--muted); max-width: 54ch; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 0; }
+.hero-explore { margin: 16px 0 0; font-size: .95rem; }
 .hero-facts {
   display: flex; flex-wrap: wrap; gap: 10px 26px; list-style: none;
   margin: 28px 0 0; padding: 0; font-size: .92rem; color: var(--muted);
@@ -211,7 +220,7 @@ code { font-family: var(--mono); }
 }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.16); flex: none; }
 .panel-title {
-  margin-left: 8px; font-size: .78rem; color: var(--dim);
+  margin-inline-start: 8px; font-size: .78rem; color: var(--dim);
   letter-spacing: .1em; text-transform: uppercase; font-weight: 600;
 }
 .panel-body { padding: 20px; }
@@ -249,8 +258,11 @@ code { font-family: var(--mono); }
   cursor: pointer; transition: background .15s, color .15s;
 }
 .switch button.on { background: rgba(255,255,255,.1); color: var(--text); }
-.counter { font-family: var(--mono); font-size: .78rem; color: var(--dim); margin-left: auto; }
+.counter { font-family: var(--mono); font-size: .78rem; color: var(--dim); margin-inline-start: auto; }
 .counter b { color: var(--amber); font-size: .95rem; }
+/* Monospace draws Arabic letters far apart: the words take the page's font, the number stays. */
+[dir="rtl"] .counter { font-family: var(--sans); }
+[dir="rtl"] .counter b { font-family: var(--mono); }
 
 .name-builder { display: flex; gap: 8px; }
 .name-builder input, .name-builder select {
@@ -286,7 +298,11 @@ code { font-family: var(--mono); }
   display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--amber-600), var(--amber-300));
 }
+/* The bar fills from the start of the line, dark to light. */
+[dir="rtl"] .bar span { background: linear-gradient(270deg, var(--amber-600), var(--amber-300)); }
 .rung-len { font-family: var(--mono); font-size: .95rem; color: var(--amber); font-weight: 600; white-space: nowrap; }
+/* "106 chars" is words in Arabic and Persian: monospace would draw their letters far apart. */
+[dir="rtl"] .rung-len { font-family: var(--sans); }
 .rung.is-name { background: rgba(245,158,11,.1); border-color: rgba(245,158,11,.42); }
 .rung.is-name .bar span { background: var(--ok); }
 .rung.is-name .rung-len { color: var(--ok); }
@@ -357,7 +373,7 @@ mark.diff { background: var(--bad); color: #2b0a11; border-radius: 3px; padding:
 /* ── pricing ── */
 .table-scroll { overflow-x: auto; margin-top: 32px; border-radius: var(--radius); }
 .price-table { width: 100%; border-collapse: collapse; min-width: 460px; }
-.price-table th, .price-table td { padding: 14px 20px; text-align: left; border-bottom: 1px solid var(--line); }
+.price-table th, .price-table td { padding: 14px 20px; text-align: start; border-bottom: 1px solid var(--line); }
 .price-table thead th {
   font-size: .72rem; text-transform: uppercase; letter-spacing: .12em;
   color: var(--dim); font-weight: 700; background: rgba(0,0,0,.24);
@@ -365,6 +381,8 @@ mark.diff { background: var(--bad); color: #2b0a11; border-radius: 3px; padding:
 .price-table tbody tr:last-child td { border-bottom: 0; }
 .price-table td { color: var(--muted); font-family: var(--mono); font-size: .93rem; }
 .price-table td:first-child { color: var(--text); }
+/* The lengths are words in Arabic and Persian: monospace would draw their letters far apart. */
+[dir="rtl"] .price-table td:first-child { font-family: var(--sans); }
 .price-table td.reg { color: var(--amber); font-weight: 600; }
 .fineprint { color: var(--dim); font-size: .85rem; margin-top: 14px; }
 
@@ -427,7 +445,7 @@ body { overflow-x: clip; }
      caps content at 1092px, so the nav fits from a 1108px viewport up. 1120 leaves
      a small margin for a future label rather than sitting on the exact boundary. */
   .nav-links { display: none; }
-  .lang-picker { margin-left: auto; }
+  .lang-picker { margin-inline-start: auto; }
 }
 
 @media (max-width: 880px) {
@@ -453,7 +471,7 @@ body { overflow-x: clip; }
   .brand > span:last-child { display: none; }
   #langSelect { max-width: 6.5rem; }
   .lang-icon { width: 15px; height: 15px; }
-  .lang-picker { padding: 4px 8px 4px 9px; }
+  .lang-picker { padding-block: 4px; padding-inline: 9px 8px; }
   .btn-sm { padding: 8px 12px; }
 
   .game-controls .btn { flex: 1 1 100%; }

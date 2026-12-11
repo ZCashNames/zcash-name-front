@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Ứng dụng web",
+        "explorer": "Trình khám phá",
         "docs": "Tài liệu",
         "security": "Bảo mật",
         "indexer": "Chạy một indexer",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Đăng ký một tên",
         "cta_verify": "Cách bạn tự kiểm chứng",
+        "explorer": "Xem mọi tên trong Trình khám phá →",
         "eyebrow": "Đang chạy trên mainnet ZCash",
         "fact_custody": "<b>Không</b> giữ khóa của bạn",
         "fact_prereg": "<b>Không</b> đăng ký trước",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "Sắp tới là gì",
         "lede": "Giao thức đã chạy và đã hoàn chỉnh ở khía cạnh quan trọng nhất: tên hoạt động, và ai cũng kiểm chứng được sổ đăng ký. Những gì tiếp theo là để dùng chúng dễ hơn.",
-        "r1_body": "Trình khám phá khối cho bạn xem giao dịch. Cái này sẽ cho bạn xem tên: mọi lần đăng ký, mọi lần đổi địa chỉ, mọi lần chuyển quyền sở hữu, mọi lần rao bán và bán xong — bày ra thành một dòng lịch sử tra cứu được mà bạn theo dõi không cần tự chạy node.",
-        "r1_tag": "Đang phát triển",
+        "r1_body": "Trình khám phá khối cho bạn xem giao dịch. Cái này cho bạn xem tên: mọi lần đăng ký, mọi lần đổi địa chỉ, mọi lần chuyển quyền sở hữu, mọi lần rao bán và bán xong — bày ra thành một dòng lịch sử tra cứu được mà bạn theo dõi không cần tự chạy node, với bằng chứng của mỗi tên được kiểm tra trên chuỗi ngay trong trình duyệt của bạn.",
+        "r1_link": "Mở trình khám phá →",
+        "r1_tag": "Đang chạy",
         "r1_title": "Trình khám phá tên",
         "r2_body": "Ý nghĩa của một cái tên là bạn không bao giờ phải đụng tới địa chỉ. Điều đó chỉ đúng trọn vẹn khi chính ví của bạn phân giải được tên, nên nỗ lực tiếp theo dồn vào đó. Nếu bạn làm ví ZCash, chúng tôi muốn làm cùng bạn hơn là làm vòng qua bạn.",
         "r2_link": "Các đội làm ví — hãy liên hệ →",

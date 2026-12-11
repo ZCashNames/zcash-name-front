@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Web app",
+        "explorer": "Explorer",
         "docs": "Documentation",
         "security": "Security",
         "indexer": "Run an indexer",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Register a name",
         "cta_verify": "How you can verify it",
+        "explorer": "Browse every name in the Explorer →",
         "eyebrow": "Live on ZCash mainnet",
         "fact_custody": "<b>No</b> custody of your keys",
         "fact_prereg": "<b>No</b> pre-registration",
@@ -135,9 +137,10 @@
         "eyebrow": "What's next",
         "title": "Where this goes from here",
         "lede": "The protocol is live and finished in the sense that matters — names work, and the registry can be verified by anyone. What follows is about making them easier to use.",
-        "r1_tag": "In development",
+        "r1_tag": "Live",
         "r1_title": "A names explorer",
-        "r1_body": "A block explorer shows you transactions. This one will show you names: every registration, every address change, every transfer of ownership, every listing and sale — laid out as one searchable history you can follow without running a node yourself.",
+        "r1_body": "A block explorer shows you transactions. This one shows you names: every registration, every address change, every transfer of ownership, every listing and sale — laid out as one searchable history you can follow without running a node yourself, with each name's proof checked against the chain in your browser.",
+        "r1_link": "Open the Explorer →",
         "r2_tag": "Coming next",
         "r2_title": "Built into the wallets you already use",
         "r2_body": "The point of a name is that you never touch the address. That is only fully true once your wallet resolves names itself, so it is where the effort goes next. If you build a ZCash wallet, we would rather do this with you than around you.",

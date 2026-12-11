@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Aplicación web",
+        "explorer": "Explorador",
         "docs": "Documentación",
         "security": "Seguridad",
         "indexer": "Ejecutar un indexador",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Registrar un nombre",
         "cta_verify": "Cómo puedes verificarlo",
+        "explorer": "Ver todos los nombres en el Explorador →",
         "eyebrow": "En marcha en la mainnet de ZCash",
         "fact_custody": "<b>Sin</b> custodia de tus claves",
         "fact_prereg": "<b>Sin</b> registro previo",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "Lo que viene",
         "lede": "El protocolo está en marcha y terminado en el sentido que importa: los nombres funcionan y cualquiera puede verificar el registro. Lo que sigue trata de hacerlos más fáciles de usar.",
-        "r1_body": "Un explorador de bloques te muestra transacciones. Este te mostrará nombres: cada registro, cada cambio de dirección, cada cambio de propiedad, cada publicación y cada venta, dispuestos como un único historial consultable que puedes seguir sin ejecutar un nodo.",
-        "r1_tag": "En desarrollo",
+        "r1_body": "Un explorador de bloques te muestra transacciones. Este te muestra nombres: cada registro, cada cambio de dirección, cada cambio de propiedad, cada publicación y cada venta, dispuestos como un único historial consultable que puedes seguir sin ejecutar un nodo, con la prueba de cada nombre comprobada contra la cadena en tu navegador.",
+        "r1_link": "Abrir el explorador →",
+        "r1_tag": "En marcha",
         "r1_title": "Un explorador de nombres",
         "r2_body": "La gracia de un nombre es que nunca tocas la dirección. Eso solo es del todo cierto cuando tu propia cartera resuelve nombres, así que ahí va el siguiente esfuerzo. Si desarrollas una cartera ZCash, preferimos hacerlo contigo antes que a tu alrededor.",
         "r2_link": "Equipos de carteras: hablemos →",

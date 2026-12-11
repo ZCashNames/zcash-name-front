@@ -56,7 +56,7 @@ scripts and `fetch` on `file://` pages.
 | `js/dev-mock.js` | Test data for development, loaded only with `?mock=1` on a local copy; the site does not serve it |
 | `css/tailwind.input.css` | The input `css/tailwind.css` is built from (see Development); the site does not serve it |
 | `js/vendor/` | Third-party libraries, see `THIRD_PARTY_NOTICES.md` |
-| `lang/`, `lang/landing/`, `lang/security/` | Translations, 13 languages |
+| `lang/`, `lang/landing/`, `lang/security/` | Translations, 15 languages (Arabic and Persian right to left) |
 | `tools/` | `verify.py` and `serve.py` |
 | `scripts/` | Tests and the version bump script |
 

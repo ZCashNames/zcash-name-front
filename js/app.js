@@ -1,11 +1,11 @@
 // The libraries carry the version, as every asset of app.html does (scripts/set-version.mjs sets
 // both): /js/ is cached for good, so a release that changes one reaches a returning visitor with
 // the app.js that expects it, not when the cache happens to drop the old copy.
-import { generateMnemonic, validateMnemonic } from './vendor/bip39.js?v=1.0.9';
-import { wordlist } from './vendor/wordlist.js?v=1.0.9';
-import * as ed25519 from './vendor/ed25519.js?v=1.0.9';
-import { sha512 } from './vendor/hashes.js?v=1.0.9';
-import { decodeUnifiedAddress } from './vendor/f4jumble.js?v=1.0.9';
+import { generateMnemonic, validateMnemonic } from './vendor/bip39.js?v=1.0.10';
+import { wordlist } from './vendor/wordlist.js?v=1.0.10';
+import * as ed25519 from './vendor/ed25519.js?v=1.0.10';
+import { sha512 } from './vendor/hashes.js?v=1.0.10';
+import { decodeUnifiedAddress } from './vendor/f4jumble.js?v=1.0.10';
 
 // Set up the required hash function for the ed25519 library.
 // The library calls it with several arrays and every one of them must be hashed, so they are
@@ -42,12 +42,24 @@ function isValidEd25519PubKey(pubkey) {
 let defaultLanguageData = {};
 let currentLanguageData = {};
 
+// The languages written from right to left: the page turns round for them (<html dir="rtl">,
+// setLanguage()), and the styles use start and end where they used left and right. A name, a
+// zone, an address or a date in the templates is marked dir="ltr", so it keeps its own order.
+const RTL_LANGUAGES = ['ar', 'fa'];
+
+// A value as it goes into a sentence: in a right-to-left page between the first-strong isolate
+// (FSI) and its end (PDI). Left alone, "12345.zcash" would read "zcash.12345" there, and a value's
+// punctuation would join the words around it.
+function isolated(value) {
+    return document.documentElement.dir === 'rtl' ? '\u2068' + value + '\u2069' : value;
+}
+
 // The version of this code, set by scripts/set-version.mjs: the ?v= of the language files, which are
 // cached for good, and what checkForAppUpdates() holds version.json against. Not read from
 // version.json at start: that held the language files back by a round trip, and a version.json
 // newer than this code - a deploy under way - had the page take that version for its own, so it
 // never offered the reload.
-const APP_VERSION = "1.0.9";
+const APP_VERSION = "1.0.10";
 
 async function fetchLanguageFile(lang) {
     try {
@@ -96,7 +108,7 @@ function t(key, replacements = {}) {
     Object.keys(withDefaults).forEach(placeholder => {
         // Through a function, not as a replacement string: a `$&`, `$'` or `` $` `` in the value
         // is put in as it stands, not expanded.
-        const value = String(withDefaults[placeholder]);
+        const value = isolated(String(withDefaults[placeholder]));
         result = result.replace(new RegExp(`{${placeholder}}`, 'g'), () => value);
     });
 
@@ -181,7 +193,12 @@ async function setLanguage(lang, data) {
     const strings = data ?? await fetchLanguageFile(lang);
     if (request !== languageRequest) return;
     currentLanguageData = strings;
+    // With the strings, not before them: until they come, the page stays in the direction of
+    // the language it shows.
+    document.documentElement.lang = lang;
+    document.documentElement.dir = RTL_LANGUAGES.includes(lang) ? 'rtl' : 'ltr';
     applyTranslations();
+    placeSliderTrack();
 
     // Set select dropdown value
     const langSelect = document.getElementById('langSelect');
@@ -193,7 +210,7 @@ async function initLocalization() {
     let activeLang = storageAvailable ? localStorage.getItem('zcash_lang') : null;
     if (!activeLang) {
         // First open: detect browser language
-        const supported = ['en', 'de', 'es', 'pt', 'tr', 'az', 'ru', 'be', 'uk', 'vi', 'zh', 'ko', 'ja'];
+        const supported = ['en', 'de', 'es', 'pt', 'tr', 'az', 'ru', 'be', 'uk', 'ar', 'fa', 'vi', 'zh', 'ko', 'ja'];
         const browserLang = (navigator.language || '').toLowerCase();
         const prefix = browserLang.split('-')[0];
         activeLang = supported.includes(prefix) ? prefix : 'en';
@@ -487,11 +504,24 @@ function updateSlideFocusability() {
     });
 }
 
+// The claim slider lays its slides one after the other along the line. In a right-to-left page
+// the next one is on the left, and the track moves right to bring it in: the same transform with
+// the sign turned round. `transform`, the left-to-right value (translateX(-100%) and so on), is
+// kept on the track, so that a language picked later places it again (setLanguage()).
+function placeSliderTrack(transform) {
+    const track = document.getElementById('claimSliderTrack');
+    if (!track) return;
+    if (transform !== undefined) track.dataset.transform = transform;
+    const value = track.dataset.transform;
+    if (value === undefined) return;
+    track.style.transform = document.documentElement.dir === 'rtl' ? value.replace('translateX(-', 'translateX(') : value;
+}
+
 function setActiveSlide(newActiveSlide, transformValue) {
     if (activeSlideElement) {
         slideResizeObserver.unobserve(activeSlideElement);
     }
-    claimSliderTrack.style.transform = transformValue;
+    placeSliderTrack(transformValue);
     activeSlideElement = newActiveSlide;
     slideResizeObserver.observe(activeSlideElement);
     sliderWrapper.style.height = activeSlideElement.offsetHeight + 'px';
@@ -1468,8 +1498,8 @@ form.addEventListener('submit', async (e) => {
                             <div class="text-amber-400 flex items-start gap-2 min-w-0 w-full sm:w-auto flex-1">
                                 <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                                 <div class="min-w-0 break-words flex-1 leading-snug">
-                                    <span class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
-                                    <span class="inline-block mt-1 sm:mt-0 sm:ml-1">${tSafe('search.listed_msg', { price: price })}</span>
+                                    <span dir="ltr" class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
+                                    <span class="inline-block mt-1 sm:mt-0 sm:ms-1">${tSafe('search.listed_msg', { price: price })}</span>
                                 </div>
                             </div>
                             <button type="button" id="triggerUnlistNowBtn" class="w-full sm:w-auto flex-shrink-0 bg-orange-600 hover:bg-orange-500 text-white px-5 py-2 rounded-lg text-sm font-bold transition-all shadow-lg shadow-orange-900/30 whitespace-nowrap active:scale-95">
@@ -1489,8 +1519,8 @@ form.addEventListener('submit', async (e) => {
                             <div class="text-amber-400 flex items-start gap-2 min-w-0 w-full sm:w-auto flex-1">
                                 <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                                 <div class="min-w-0 break-words flex-1 leading-snug">
-                                    <span class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
-                                    <span class="inline-block mt-1 sm:mt-0 sm:ml-1">${tSafe('search.listed_msg', { price: price })}</span>
+                                    <span dir="ltr" class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
+                                    <span class="inline-block mt-1 sm:mt-0 sm:ms-1">${tSafe('search.listed_msg', { price: price })}</span>
                                 </div>
                             </div>
                             <button type="button" id="triggerBuyNowBtn" class="w-full sm:w-auto flex-shrink-0 bg-amber-600 hover:bg-amber-500 text-white px-5 py-2 rounded-lg text-sm font-bold transition-all shadow-lg shadow-amber-900/30 whitespace-nowrap active:scale-95">
@@ -1522,8 +1552,8 @@ form.addEventListener('submit', async (e) => {
                     <div class="text-amber-300 flex items-start gap-2 min-w-0 flex-1">
                         <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         <div class="min-w-0 break-words flex-1 leading-snug">
-                            <span class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
-                            <span class="inline-block mt-1 sm:mt-0 sm:ml-1">${t('search.reg_pending_msg')}</span>
+                            <span dir="ltr" class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
+                            <span class="inline-block mt-1 sm:mt-0 sm:ms-1">${t('search.reg_pending_msg')}</span>
                         </div>
                     </div>
                 </div>
@@ -1536,8 +1566,8 @@ form.addEventListener('submit', async (e) => {
                     <div class="text-green-400 flex items-start gap-2 min-w-0 w-full sm:w-auto flex-1">
                         <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         <div class="min-w-0 break-words flex-1 leading-snug">
-                            <span class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
-                            <span class="inline-block mt-1 sm:mt-0 sm:ml-1">${tSafe('search.available_msg', { price: price })}</span>
+                            <span dir="ltr" class="text-white text-base font-bold break-all">${escapeHtml(fullDomain)}</span>
+                            <span class="inline-block mt-1 sm:mt-0 sm:ms-1">${tSafe('search.available_msg', { price: price })}</span>
                         </div>
                     </div>
                     <button type="button" id="triggerPayBtn" class="w-full sm:w-auto flex-shrink-0 bg-green-500 hover:bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-bold transition-all shadow-lg shadow-green-900/30 whitespace-nowrap active:scale-95">
@@ -3370,11 +3400,11 @@ async function loadMarketplaceDomains(page, search = "") {
                 `;
             }
 
-            domainCard.className = 'market-card bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left';
+            domainCard.className = 'market-card bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-start';
             domainCard.innerHTML = `
                 <div class="flex items-start justify-between gap-2">
-                    <span class="font-bold text-white text-base sm:text-lg break-all flex-1">${safeDomain}</span>
-                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${zoneClass}">${safeZoneName}</span>
+                    <span class="font-bold text-white text-base sm:text-lg break-all flex-1"><span dir="ltr">${safeDomain}</span></span>
+                    <span dir="ltr" class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${zoneClass}">${safeZoneName}</span>
                 </div>
                 <div class="flex flex-col gap-3">
                     <div class="flex items-baseline justify-between border-t border-white/5 pt-3">
@@ -3788,6 +3818,8 @@ function bindListFilters({ button, panel, filters, onChange }) {
             chip.className = 'list-filter-chip';
             chip.setAttribute('data-zone-chip', '');
             chip.setAttribute('data-value', zone);
+            // Left to right: in a right-to-left page ".zcash" would read "zcash.".
+            chip.dir = 'ltr';
             chip.textContent = `.${zone}`;
             zoneGroup.appendChild(chip);
         });
@@ -4088,7 +4120,7 @@ async function loadMyNamesList(page, search = "") {
             const formattedPrice = isListed ? formatZats(item.price) : null;
             
             const itemEl = document.createElement('div');
-            itemEl.className = 'market-card bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left';
+            itemEl.className = 'market-card bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-start';
             
             const zoneClass = zoneBadgeClass(item.domain);
             
@@ -4141,9 +4173,9 @@ async function loadMyNamesList(page, search = "") {
             itemEl.innerHTML = `
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex flex-col gap-1 min-w-0">
-                        <span class="font-bold text-white text-base sm:text-lg break-all">${safeDomain}</span>
+                        <span class="font-bold text-white text-base sm:text-lg break-all"><span dir="ltr">${safeDomain}</span></span>
                         <div class="flex items-center gap-1.5 mt-0.5">
-                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${zoneClass}">${safeZoneName}</span>
+                            <span dir="ltr" class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${zoneClass}">${safeZoneName}</span>
                             ${statusBadge}
                         </div>
                     </div>
@@ -4151,7 +4183,7 @@ async function loadMyNamesList(page, search = "") {
                 <div class="flex items-center justify-between gap-3 bg-black/20 rounded-xl p-3 my-1">
                     <div class="flex flex-col min-w-0 flex-1">
                         <span class="text-[10px] text-amber-300/80 font-bold uppercase tracking-wider" data-i18n="my_names_view.col_address">Resolves To</span>
-                        <span class="text-xs text-white/90 font-mono truncate select-all">${safeAddress}</span>
+                        <span dir="ltr" class="text-xs text-white/90 font-mono truncate select-all">${safeAddress}</span>
                     </div>
                     <button class="my-names-copy-btn hover:text-white text-amber-300 transition-colors flex-shrink-0 p-1.5 hover:bg-white/5 rounded-lg" data-i18n-title="tooltips.copy_address" title="${t('tooltips.copy_address')}" data-text="${safeAddress}">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
@@ -4619,14 +4651,14 @@ function renderTransactionsTable(txList) {
         // and the columns are left out rather than shown empty.
         const hasPaymentDetails = txList.some(item => item.amount !== undefined);
         transactionsTableHead.innerHTML = `
-            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>` : ''}
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_name">${t('transactions.th_name')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_op">${t('transactions.th_op')}</th>
-            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>` : ''}
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_confs">${t('transactions.th_confs')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_memo">${t('transactions.th_memo')}</th>
+            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>` : ''}
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_name">${t('transactions.th_name')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_op">${t('transactions.th_op')}</th>
+            ${hasPaymentDetails ? `<th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>` : ''}
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_confs">${t('transactions.th_confs')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_memo">${t('transactions.th_memo')}</th>
         `;
 
         txList.forEach(item => {
@@ -4643,17 +4675,17 @@ function renderTransactionsTable(txList) {
                 case 4: statusText = t('transactions.status_submit_proof'); break;
                 case 5: 
                     statusText = t('transactions.status_done'); 
-                    statusIcon = `<svg class="w-4 h-4 text-green-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>`;
+                    statusIcon = `<svg class="w-4 h-4 text-green-400 inline me-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>`;
                     break;
                 case 6: 
                     statusText = t('transactions.status_orphaned'); 
-                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
+                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline me-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
                     break;
                 case 7: statusText = t('transactions.status_pending_refund'); break;
                 case 8: statusText = t('transactions.status_refunded'); break;
                 case 9:
                     statusText = t('transactions.status_rejected');
-                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
+                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline me-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
                     break;
                 // An unknown code is shown as it came, as text: the cell is HTML.
                 default: statusText = escapeHtml(String(item.status));
@@ -4681,11 +4713,11 @@ function renderTransactionsTable(txList) {
                 : '';
 
             tr.innerHTML = `
-                ${hasPaymentDetails ? `<td class="px-6 py-4 font-semibold text-white/90 font-mono whitespace-nowrap">${dateStr}</td>` : ''}
-                <td class="px-6 py-4 font-medium text-white">${escapeHtml(item.domain_name || "")}</td>
+                ${hasPaymentDetails ? `<td class="px-6 py-4 font-semibold text-white/90 font-mono whitespace-nowrap"><span dir="ltr">${dateStr}</span></td>` : ''}
+                <td class="px-6 py-4 font-medium text-white"><span dir="ltr">${escapeHtml(item.domain_name || "")}</span></td>
                 <td class="px-6 py-4"><span class="px-2 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-300 rounded text-xs font-bold">${escapeHtml(item.op || "")}</span>${listPriceHint}</td>
                 ${hasPaymentDetails ? `<td class="px-6 py-4 font-medium text-white font-mono">${amountStr}</td>` : ''}
-                <td class="px-6 py-4 font-semibold text-white/90">${confsText}</td>
+                <td class="px-6 py-4 font-semibold text-white/90"><span dir="ltr">${confsText}</span></td>
                 <td class="px-6 py-4 flex items-center gap-1 mt-0.5">${statusIcon}<span>${statusText}</span></td>
                 <td class="px-6 py-4">
                     <button class="txid-copy-btn text-amber-300 hover:text-white transition-colors underline font-mono select-none" data-txid="${safeFullTxId}">${safeTrimmedTxId}</button>
@@ -4717,12 +4749,12 @@ function renderTransactionsTable(txList) {
         // doesn't serve it yet.
         const hasAddress = txList.some(item => typeof item.address === 'string');
         transactionsTableHead.innerHTML = `
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_fee">${t('transactions.th_fee')}</th>
-            ${hasAddress ? `<th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_address">${t('transactions.th_address')}</th>` : ''}
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
-            <th class="px-6 py-4 font-semibold tracking-wider text-left border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_date">${t('transactions.th_date')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_amount">${t('transactions.th_amount')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_fee">${t('transactions.th_fee')}</th>
+            ${hasAddress ? `<th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_address">${t('transactions.th_address')}</th>` : ''}
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_txid">${t('transactions.th_txid')}</th>
+            <th class="px-6 py-4 font-semibold tracking-wider text-start border-b border-white/10" data-i18n="transactions.th_status">${t('transactions.th_status')}</th>
         `;
 
         txList.forEach(item => {
@@ -4754,7 +4786,7 @@ function renderTransactionsTable(txList) {
                 case 3: statusText = t('transactions.status_paid'); break;
                 case 4:
                     statusText = t('transactions.status_error');
-                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
+                    statusIcon = `<svg class="w-4 h-4 text-red-400 inline me-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
                     break;
                 // An unknown code is shown as it came, as text: the cell is HTML.
                 default: statusText = escapeHtml(String(item.status));
@@ -4766,7 +4798,7 @@ function renderTransactionsTable(txList) {
             const fullAddress = typeof item.address === 'string' ? item.address : '';
 
             tr.innerHTML = `
-                <td class="px-6 py-4 font-semibold text-white/90 font-mono">${dateStr}</td>
+                <td class="px-6 py-4 font-semibold text-white/90 font-mono"><span dir="ltr">${dateStr}</span></td>
                 <td class="px-6 py-4 font-medium text-white font-mono">${amt}</td>
                 <td class="px-6 py-4 font-medium text-white/80 font-mono">${escapeHtml(feeVal)}</td>
                 ${hasAddress ? `<td class="px-6 py-4">

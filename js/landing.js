@@ -22,11 +22,14 @@
    *
    * Absolute paths, not './': the app is served at /app with no trailing slash, and a
    * relative fetch would resolve differently the moment that changes. */
-  var SUPPORTED = ['en', 'de', 'es', 'pt', 'tr', 'az', 'ru', 'be', 'uk', 'vi', 'zh', 'ko', 'ja'];
+  var SUPPORTED = ['en', 'de', 'es', 'pt', 'tr', 'az', 'ru', 'be', 'uk', 'ar', 'fa', 'vi', 'zh', 'ko', 'ja'];
+  /* The languages written from right to left: the page turns round for them (<html dir="rtl">,
+   * setLanguage()), and the styles use start and end where they used left and right. */
+  var RTL = ['ar', 'fa'];
   /* The version of this code, set by scripts/set-version.mjs: the ?v= of the catalogues, which
    * are cached for good. This file is served uncached, so it is always the one deployed. Not
    * read from version.json at start: that held every catalogue back by a round trip. */
-  var VERSION = '1.0.9';
+  var VERSION = '1.0.10';
   var strings = {};
   var fallback = {};
   var redrawHooks = [];
@@ -37,6 +40,13 @@
     return key.split('.').reduce(function (o, k) { return o ? o[k] : undefined; }, tree);
   }
 
+  /* A value as it goes into a sentence: in a right-to-left page between the first-strong
+   * isolate (FSI) and its end (PDI). Left alone, "12345.zcash" would read "zcash.12345" there,
+   * and a value's punctuation would join the words around it. */
+  function isolated(value) {
+    return document.documentElement.dir === 'rtl' ? '\u2068' + value + '\u2069' : value;
+  }
+
   /* Falls back to English per-key rather than per-file, so a partially translated
    * catalogue degrades to English only where it is actually missing. */
   function t(key, vars) {
@@ -45,7 +55,7 @@
     if (s === undefined) { return key; }
     if (vars) {
       Object.keys(vars).forEach(function (k) {
-        s = s.split('{' + k + '}').join(vars[k]);
+        s = s.split('{' + k + '}').join(isolated(vars[k]));
       });
     }
     return s;
@@ -112,6 +122,9 @@
     return (data ? Promise.resolve(data) : fetchCatalogue(lang)).then(function (catalogue) {
       if (request !== languageRequest) { return; }
       strings = catalogue;
+      /* With the strings, not before them: until they come, the page stays in the direction
+       * of the language it shows. */
+      document.documentElement.setAttribute('dir', RTL.indexOf(lang) !== -1 ? 'rtl' : 'ltr');
       applyTranslations();
       var sel = document.getElementById('langSelect');
       if (sel) { sel.value = lang; }

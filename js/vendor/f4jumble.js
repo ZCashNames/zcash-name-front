@@ -1,6 +1,6 @@
 // The ?v= is the app's version (scripts/set-version.mjs): the site's files are cached for good.
-import { blake2b } from './blake2b.js?v=1.0.9';
-import { bech32m } from './bech32.js?v=1.0.9';
+import { blake2b } from './blake2b.js?v=1.0.10';
+import { bech32m } from './bech32.js?v=1.0.10';
 
 function xor(a, b) {
     const len = Math.min(a.length, b.length);

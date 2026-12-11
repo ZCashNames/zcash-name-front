@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Web-App",
+        "explorer": "Explorer",
         "docs": "Dokumentation",
         "security": "Sicherheit",
         "indexer": "Indexer betreiben",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Namen registrieren",
         "cta_verify": "Wie du es überprüfst",
+        "explorer": "Alle Namen im Explorer ansehen →",
         "eyebrow": "Live im ZCash-Mainnet",
         "fact_custody": "<b>Keine</b> Verwahrung deiner Schlüssel",
         "fact_prereg": "<b>Keine</b> Vorregistrierung",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "Was als Nächstes kommt",
         "lede": "Das Protokoll läuft und ist in dem Sinne fertig, auf den es ankommt: Namen funktionieren, und die Registry kann von jedem überprüft werden. Was jetzt folgt, dreht sich darum, sie leichter benutzbar zu machen.",
-        "r1_body": "Ein Block-Explorer zeigt dir Transaktionen. Dieser zeigt dir Namen: jede Registrierung, jeden Adresswechsel, jeden Eigentümerwechsel, jedes Angebot und jeden Verkauf — als eine durchsuchbare Historie, der du folgen kannst, ohne selbst einen Node zu betreiben.",
-        "r1_tag": "In Entwicklung",
+        "r1_body": "Ein Block-Explorer zeigt dir Transaktionen. Dieser zeigt dir Namen: jede Registrierung, jeden Adresswechsel, jeden Eigentümerwechsel, jedes Angebot und jeden Verkauf — als eine durchsuchbare Historie, der du folgen kannst, ohne selbst einen Node zu betreiben, und den Beweis jedes Namens prüft dein Browser gegen die Blockchain.",
+        "r1_link": "Explorer öffnen →",
+        "r1_tag": "Live",
         "r1_title": "Ein Namens-Explorer",
         "r2_body": "Der Sinn eines Namens ist, dass du die Adresse nie anfasst. Ganz stimmt das erst, wenn deine Wallet Namen selbst auflöst — dorthin geht als Nächstes die Arbeit. Wenn du eine ZCash-Wallet baust, machen wir das lieber mit dir als an dir vorbei.",
         "r2_link": "Wallet-Teams — sprecht mit uns →",

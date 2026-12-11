@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Web uygulaması",
+        "explorer": "Gezgin",
         "docs": "Belgeler",
         "security": "Güvenlik",
         "indexer": "İndeksleyici çalıştır",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "İsim kaydet",
         "cta_verify": "Nasıl doğrularsınız",
+        "explorer": "Tüm isimlere Gezgin'de göz atın →",
         "eyebrow": "ZCash ana ağında yayında",
         "fact_custody": "Anahtarlarınızın saklanması <b>yok</b>",
         "fact_prereg": "Ön kayıt <b>yok</b>",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "Sırada ne var",
         "lede": "Protokol yayında ve önemli olan anlamda tamamlanmış durumda: isimler çalışıyor ve kayıt defteri herkes tarafından doğrulanabiliyor. Bundan sonrası, onları kullanmayı kolaylaştırmakla ilgili.",
-        "r1_body": "Blok gezgini size işlemleri gösterir. Bu ise isimleri gösterecek: her kayıt, her adres değişikliği, her sahiplik devri, her ilan ve her satış — kendi düğümünüzü çalıştırmadan takip edebileceğiniz, aranabilir tek bir geçmiş hâlinde.",
-        "r1_tag": "Geliştiriliyor",
+        "r1_body": "Blok gezgini size işlemleri gösterir. Bu ise isimleri gösterir: her kayıt, her adres değişikliği, her sahiplik devri, her ilan ve her satış — kendi düğümünüzü çalıştırmadan takip edebileceğiniz, aranabilir tek bir geçmiş hâlinde; her ismin kanıtı da tarayıcınızda zincire karşı doğrulanır.",
+        "r1_link": "Gezgini açın →",
+        "r1_tag": "Yayında",
         "r1_title": "Bir isim gezgini",
         "r2_body": "İsmin bütün amacı, adrese hiç dokunmamanız. Bu ancak cüzdanınız isimleri kendisi çözdüğünde tam olarak doğru olur; sıradaki emek oraya gidiyor. Bir ZCash cüzdanı geliştiriyorsanız, bunu sizin etrafınızdan dolaşarak değil sizinle birlikte yapmayı tercih ederiz.",
         "r2_link": "Cüzdan ekipleri — bizimle konuşun →",

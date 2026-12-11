@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Aplicativo web",
+        "explorer": "Explorador",
         "docs": "Documentação",
         "security": "Segurança",
         "indexer": "Rodar um indexador",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Registrar um nome",
         "cta_verify": "Como você pode verificar",
+        "explorer": "Ver todos os nomes no Explorador →",
         "eyebrow": "No ar na mainnet do ZCash",
         "fact_custody": "<b>Sem</b> custódia das suas chaves",
         "fact_prereg": "<b>Sem</b> pré-registro",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "O que vem a seguir",
         "lede": "O protocolo está no ar e pronto no sentido que importa: os nomes funcionam e qualquer pessoa pode verificar o registro. O que vem a seguir é sobre torná-los mais fáceis de usar.",
-        "r1_body": "Um explorador de blocos mostra transações. Este vai mostrar nomes: cada registro, cada troca de endereço, cada transferência de titularidade, cada anúncio e cada venda — dispostos como um histórico único e pesquisável que você acompanha sem rodar um nó.",
-        "r1_tag": "Em desenvolvimento",
+        "r1_body": "Um explorador de blocos mostra transações. Este mostra nomes: cada registro, cada troca de endereço, cada transferência de titularidade, cada anúncio e cada venda — dispostos como um histórico único e pesquisável que você acompanha sem rodar um nó, com a prova de cada nome verificada contra a blockchain no seu navegador.",
+        "r1_link": "Abrir o explorador →",
+        "r1_tag": "No ar",
         "r1_title": "Um explorador de nomes",
         "r2_body": "A graça de um nome é que você nunca toca no endereço. Isso só é totalmente verdade quando a sua própria carteira resolve nomes, e é para lá que vai o próximo esforço. Se você desenvolve uma carteira ZCash, preferimos fazer isso com você do que ao seu redor.",
         "r2_link": "Times de carteiras — falem conosco →",

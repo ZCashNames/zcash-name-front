@@ -18,6 +18,7 @@ A name is registered by sending a shielded ZCash payment to the protocol address
 ## Docs
 
 - [Documentation](https://docs.zcashnames.co/): protocol, prices, operations, API and proofs.
+- [Explorer](https://explorer.zcashnames.co/): every name, owner key, address and change of the registry, with each name's proof checked in the browser ([its llms.txt](https://explorer.zcashnames.co/llms.txt)).
 - [Trust and privacy](https://docs.zcashnames.co/trust-and-privacy/)
 - [Full summary for language models](https://zcashnames.co/llms-full.txt)
 

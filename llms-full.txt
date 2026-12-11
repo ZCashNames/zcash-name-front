@@ -68,7 +68,7 @@ Prices are shown in ZEC. The registrar's API carries amounts as integers in zato
 
 ## Languages
 
-The app is available in 13 languages: English (en), Russian (ru), Ukrainian (uk), Belarusian (be), German (de), Spanish (es), Portuguese (pt), Turkish (tr), Azerbaijani (az), Japanese (ja), Korean (ko), Chinese (zh) and Vietnamese (vi).
+The app is available in 15 languages: English (en), Russian (ru), Ukrainian (uk), Belarusian (be), German (de), Spanish (es), Portuguese (pt), Turkish (tr), Azerbaijani (az), Japanese (ja), Korean (ko), Chinese (zh), Vietnamese (vi), Arabic (ar) and Persian (fa); in Arabic and Persian the pages read right to left.
 
 ## FAQ
 
@@ -95,6 +95,7 @@ In ZEC in the app, and as integer zatoshis (1 ZEC = 100,000,000 zatoshis) in the
 - Website: https://zcashnames.co/
 - App: https://zcashnames.co/app
 - Documentation: https://docs.zcashnames.co/
+- Explorer (every name and change of the registry, each name's proof checked in the browser): https://explorer.zcashnames.co/
 - How to verify the app: https://zcashnames.co/security.html
 - Source code: https://github.com/ZCashNames
 - Short index for language models: https://zcashnames.co/llms.txt

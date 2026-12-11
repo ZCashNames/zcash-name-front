@@ -72,7 +72,8 @@ body {
     background: rgba(0, 0, 0, 0.2);
     border: none;
     border-bottom: 2px solid rgba(255, 255, 255, 0.3);
-    padding: 1rem 4rem 0.5rem 1rem;
+    padding-block: 1rem 0.5rem;
+    padding-inline: 1rem 4rem;
     color: white;
     font-size: 1.125rem;
     transition: all 0.3s ease;
@@ -103,6 +104,14 @@ body {
     pointer-events: none;
     transition: all 0.3s ease;
     transform-origin: left top;
+}
+/* In a right-to-left page the label starts on the right, and floats up from there. Not the
+   name's: that field reads left to right as a whole, its zone after it (dir="ltr" on its
+   group in app.html). */
+.material-input-group:dir(rtl) > .material-label {
+    left: auto;
+    right: 1rem;
+    transform-origin: right top;
 }
 
 /* Material Ripple Effect */
@@ -164,7 +173,7 @@ body {
     animation: spin 1s linear infinite;
     display: inline-block;
     vertical-align: middle;
-    margin-right: 8px;
+    margin-inline-end: 8px;
 }
 
 @keyframes spin {
@@ -267,7 +276,7 @@ body {
 .list-filter-dot {
     position: absolute;
     top: 7px;
-    right: 7px;
+    inset-inline-end: 7px;
     width: 8px;
     height: 8px;
     border-radius: 9999px;
@@ -327,6 +336,35 @@ body {
 @media (prefers-reduced-motion: reduce) {
     .list-filter-panel { animation: none; }
     .list-filter-chip:active { transform: none; }
+}
+
+/* --- right to left: Arabic and Persian (<html dir="rtl">, setLanguage() in js/app.js) --- */
+/* Inter has no Arabic letters: they come from the first of these the visitor's system has. */
+[dir="rtl"] body {
+    font-family: 'Inter', 'Vazirmatn', 'Noto Sans Arabic', system-ui, 'Segoe UI', Tahoma, sans-serif;
+}
+/* Arabic script joins its letters: spacing them out breaks the words apart. */
+[dir="rtl"] * {
+    letter-spacing: normal !important;
+}
+/* An icon that points along the line (back, forward, log out) turns round with it. The scale
+   property, not a transform: it comes on top of the icon's own transform, and turns its
+   hover slide round too. */
+[dir="rtl"] .rtl-flip {
+    scale: -1 1;
+}
+/* Monospace draws Arabic letters far apart: a translated text set in it (the seed phrase's
+   title) takes the page's font. */
+[dir="rtl"] .font-mono[data-i18n] {
+    font-family: inherit;
+}
+/* What is typed or shown in a field (an address, a key, a memo, a seed word) reads in its own
+   direction, each line by its first letter: an address starts on the left. The field keeps the
+   page's direction, so its padding and icons stay where they are. Not a password: its dots have
+   no direction of their own, and would start on the left, by the eye icon. */
+[dir="rtl"] input:not([type="password"]),
+[dir="rtl"] textarea {
+    unicode-bidi: plaintext;
 }
 
 /* Onboarding slide interactive transitions */

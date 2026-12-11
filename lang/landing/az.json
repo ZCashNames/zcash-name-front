@@ -44,6 +44,7 @@
     },
     "footer": {
         "app": "Veb tətbiq",
+        "explorer": "Kəşfiyyatçı",
         "docs": "Sənədlər",
         "security": "Təhlükəsizlik",
         "indexer": "İndeksləyici işə sal",
@@ -68,6 +69,7 @@
     "hero": {
         "cta_register": "Ad qeydiyyatı",
         "cta_verify": "Bunu necə yoxlayarsınız",
+        "explorer": "Bütün adlara Kəşfiyyatçıda baxın →",
         "eyebrow": "ZCash əsas şəbəkəsində işləyir",
         "fact_custody": "Açarlarınızın saxlanması <b>yoxdur</b>",
         "fact_prereg": "Ön qeydiyyat <b>yoxdur</b>",
@@ -134,8 +136,9 @@
     "roadmap": {
         "eyebrow": "Növbəti nə var",
         "lede": "Protokol işləyir və əhəmiyyətli mənada tamamlanıb: adlar işləyir və reyestri hər kəs yoxlaya bilər. Bundan sonrası onlardan istifadəni asanlaşdırmaqla bağlıdır.",
-        "r1_body": "Blok araşdırıcısı sizə tranzaksiyaları göstərir. Bu isə adları göstərəcək: hər qeydiyyatı, hər ünvan dəyişikliyini, hər mülkiyyət ötürülməsini, hər elanı və hər satışı — öz node-unuzu işə salmadan izləyə biləcəyiniz vahid, axtarıla bilən tarixçə şəklində.",
-        "r1_tag": "Hazırlanır",
+        "r1_body": "Blok araşdırıcısı sizə tranzaksiyaları göstərir. Bu isə adları göstərir: hər qeydiyyatı, hər ünvan dəyişikliyini, hər mülkiyyət ötürülməsini, hər elanı və hər satışı — öz node-unuzu işə salmadan izləyə biləcəyiniz vahid, axtarıla bilən tarixçə şəklində; hər adın sübutu isə brauzerinizdə blokçeynə qarşı yoxlanılır.",
+        "r1_link": "Araşdırıcını açın →",
+        "r1_tag": "İşləyir",
         "r1_title": "Ad araşdırıcısı",
         "r2_body": "Adın bütün mənası ünvana heç toxunmamağınızdır. Bu, yalnız pulqabınız adları özü həll etdikdə tam doğru olur — növbəti səy oraya yönəlir. Əgər ZCash pulqabısı hazırlayırsınızsa, bunu sizin ətrafınızdan dolanaraq deyil, sizinlə birlikdə etməyi üstün tuturuq.",
         "r2_link": "Pulqabı komandaları — bizimlə danışın →",
